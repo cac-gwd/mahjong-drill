@@ -38,7 +38,7 @@ small,.muted{color:var(--dim)}
 .tile img{display:block;aspect-ratio:3/4;width:min(100%,46px);height:auto;max-height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
 .tile.small{height:37px;width:32px;display:inline-flex;vertical-align:middle}
 .tile.small img{width:27px}
-.tile.drawn,.tile.call{outline:2px solid var(--gold);outline-offset:-2px}
+.tile.call{outline:2px solid var(--gold);outline-offset:-2px}
 .tile.selected{transform:translateY(-4px);background:#8b6839;outline:2px solid var(--gold)}
 button.tile:hover:not(:disabled){background:#ffffff18}
 .tile:disabled{opacity:1}
@@ -102,7 +102,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
     <div class="dora" id="dora"></div>
   </div>
   <p class="zone">捨て牌</p><div class="river" id="river"></div>
-  <p class="zone">手牌 <span class="muted">（金枠はツモ牌）</span></p><div class="hand" id="hand"></div>
+  <p class="zone">手牌 <span class="muted">（金枠は選択中の牌）</span></p><div class="hand" id="hand"></div>
   <p id="assist-status" class="assist-caption" role="status" hidden></p>
   <p class="status" role="status" id="status"></p>
   <div id="result" class="result" hidden></div>
@@ -850,7 +850,7 @@ function update() {
   }
   $('river').replaceChildren(...r.discards.map((tile,i) => tileElement(tile,{small:true,className:i+1 === r.riichi ? 'call' : ''})));
   const tiles = r.draw === null ? r.hand : [...r.hand, r.draw];
-  $('hand').replaceChildren(...tiles.map((tile,index) => tileElement(tile,{index,className:index === 13 ? 'drawn' : ''})));
+  $('hand').replaceChildren(...tiles.map((tile,index) => tileElement(tile,{index})));
   renderSelection();
   showResult();
   renderAssist();
