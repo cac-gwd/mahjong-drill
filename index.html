@@ -16,9 +16,11 @@ button,select{border:1px solid var(--line);border-radius:9px;background:#223f34;
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-main{max-width:850px;margin:auto;padding:clamp(12px,4vw,32px)}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 18px}
+main{--page-pad:clamp(12px,4vw,30px);max-width:1000px;margin:auto;padding-block:var(--page-pad) max(var(--page-pad),env(safe-area-inset-bottom));padding-left:max(var(--page-pad),env(safe-area-inset-left));padding-right:max(var(--page-pad),env(safe-area-inset-right))}
+header{display:flex;align-items:center;gap:12px;margin:5px 0 14px}
 h1{margin:0;font-size:clamp(23px,5.7vw,35px);letter-spacing:.08em;line-height:1.25}
+header button{margin-inline-start:auto;flex-shrink:0}
+header .offline-status + button{margin-inline-start:0}
 h2{font-size:1.1rem;margin:0}
 small,.muted{color:var(--dim)}
 .controls,.indicators,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -33,8 +35,9 @@ small,.muted{color:var(--dim)}
 .dora-label{font-size:.875rem;color:var(--dim)}
 .river{display:grid;grid-template-columns:repeat(6,32px);grid-auto-rows:37px;gap:4px;min-height:119px;align-content:start;margin:.55rem 0 12px}
 .zone{font-size:.875rem;color:var(--dim);margin:.7rem 0 0}
-.hand{--hand-tile-height:clamp(49px,9vw,67px);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;margin-top:7px}
+.hand{--hand-tile-height:clamp(49px,9vw,72px);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;padding-block:6px 2px}
 .tile{display:flex;align-items:center;justify-content:center;min-width:0;padding:2px;background:transparent;border:0;border-radius:4px;width:100%;height:clamp(49px,9vw,67px);user-select:none}
+.hand .tile{height:var(--hand-tile-height)}
 .tile img{display:block;aspect-ratio:3/4;width:min(100%,46px);height:auto;max-height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
 .tile.small{height:37px;width:32px;display:inline-flex;vertical-align:middle}
 .tile.small img{width:27px}
@@ -50,7 +53,7 @@ button.tile:hover:not(:disabled){background:#ffffff18}
 .assist-mark.best{background:var(--gold);border-color:var(--gold);color:#302313}
 .assist-mark.near{background:#ceecd9;color:#173029;border-color:#ceecd9}
 .assist-mark.low{background:#354f45;color:#e0eee7}
-.assist-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mode-controls,.assist-controls{display:flex;gap:8px;align-items:center}
 .assist-controls label{font-size:.875rem}
 .assist-caption{font-size:.82rem;margin:7px 0 0;color:var(--dim)}
 .status{min-height:24px;margin:.8rem 0 0;color:#ffe0a5;font-size:.94rem}
@@ -70,22 +73,71 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
 .trend{display:flex;gap:3px;align-items:end;height:60px;border-bottom:1px solid var(--line);margin:8px 0 3px}
 .trend span{flex:1;min-width:3px;background:#c9ad72;border-radius:2px 2px 0 0}
 .axis{display:flex;justify-content:space-between;color:var(--dim);font-size:.8rem}
-.offline-status{font-size:.85rem;color:var(--dim);margin:.25rem 0 1rem}
+.offline-status{font-size:.82rem;color:var(--dim);margin:0 0 0 auto}
+.rotate-hint{display:none}
 [hidden]{display:none!important}
-@media(max-width:640px){
- .hand{--hand-tile-height:58px;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px 5px}
- .tile{height:58px}
+@media(orientation:portrait) and (max-width:640px){
+ header{flex-wrap:wrap;gap:6px 12px}
+ header .offline-status{order:1;flex-basis:100%}
+ header .offline-status + button{margin-inline-start:auto}
+ .rotate-hint{display:block;font-size:.85rem;color:var(--dim);margin:0 0 10px}
+ .hand{--hand-tile-height:55px;grid-template-columns:repeat(14,minmax(40px,1fr));overflow-x:auto;padding-inline:3px;scrollbar-width:thin;scrollbar-color:#709483 var(--felt)}
+}
+@media(orientation:landscape){
+ .table-top{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);align-items:start;gap:14px;border-bottom:1px solid var(--line);padding-bottom:8px}
+ .indicators{display:grid;gap:5px;padding:5px 8px 0 0;border:0}
+ .river-zone .zone{margin:0}
+ .river{grid-template-columns:repeat(9,32px);grid-template-rows:repeat(2,37px);min-height:0;margin:4px 0 0}
+ .play-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:6px}
+ .play-footer :is(.actions,.status,.assist-caption){margin-top:0}
+ .actions{justify-content:flex-end}
+}
+@media(orientation:landscape) and (max-height:520px){
+ main{--page-pad:9px}
+ header{gap:9px;margin:0 0 6px}
+ h1{font-size:clamp(21px,4vw,26px)}
+ .controls{gap:6px 10px;margin-bottom:7px}
+ .mode-controls,.assist-controls{gap:5px}
+ .controls label{white-space:nowrap}
+ header button,.controls :is(button,select){min-height:40px;padding:.35rem .55rem}
+ .board{padding:8px 10px;border-radius:12px}
+ .table-top{gap:9px;padding-bottom:4px}
+ .indicators{font-size:.875rem;line-height:1.3;gap:3px;padding-top:0}
+ .indicators strong{font-size:1.18rem}
+ .indicators .tile.small{height:30px;width:25px}
+ .indicators .tile.small img{width:21px}
+ .river{grid-template-columns:repeat(9,24px);grid-template-rows:repeat(2,27px);grid-auto-rows:27px;gap:3px;margin-top:2px}
+ .river .tile{width:24px;height:27px}
+ .river .tile img{width:19px}
+ .hand-zone{margin-top:4px}
+ .hand{--hand-tile-height:clamp(42px,11.8vh,60px);gap:3px;padding-block:5px 1px}
+ .hand.with-assist .tile{grid-template-rows:20px var(--hand-tile-height);gap:2px}
+ .with-assist .assist-mark{height:20px}
+ .status{font-size:.85rem;min-height:0}
+ .play-footer{margin-top:3px}
+ .actions button{padding:.35rem .65rem}
+}
+@media(orientation:landscape) and (max-height:380px){
+ .hand-zone{display:none}
+ .river-zone{display:grid;grid-template-columns:max-content 1fr;gap:7px;align-items:start}
+ .river-zone .zone{padding-top:3px}
 }
 @media(prefers-reduced-motion:no-preference){.tile{transition:transform .12s,background .12s}}
 </style>
 </head>
 <body>
 <main>
-<header><h1>牌効率ドリル</h1><button id="show-stats" type="button" aria-controls="stats">成績</button></header>
-<p class="offline-status" id="offline-status" role="status">オフライン利用を準備しています…</p>
+<header>
+  <h1>牌効率ドリル</h1>
+  <p class="offline-status" id="offline-status" role="status">オフライン利用を準備しています…</p>
+  <button id="show-stats" type="button" aria-controls="stats">成績</button>
+</header>
+<p class="rotate-hint">端末を横向きにすると、手牌を一度に見渡せます。</p>
 <div class="controls">
-  <label for="mode">練習モード</label>
-  <select id="mode"><option value="normal">通常</option><option value="chinitsu">清一色</option><option value="honitsu">混一色</option><option value="kokushi">国士無双</option></select>
+  <div class="mode-controls">
+    <label for="mode">練習モード</label>
+    <select id="mode"><option value="normal">通常</option><option value="chinitsu">清一色</option><option value="honitsu">混一色</option><option value="kokushi">国士無双</option></select>
+  </div>
   <button id="new" type="button">新しい局</button>
   <div class="assist-controls">
     <label for="assist">アシスト表示</label>
@@ -97,22 +149,28 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
   </div>
 </div>
 <section class="board" aria-label="麻雀卓">
-  <div class="indicators">
-    <div><strong id="turn"></strong><small> / 18巡</small><div class="muted">東場・親 <span id="riichi-indicator"></span></div></div>
-    <div class="dora" id="dora"></div>
+  <div class="table-top">
+    <div class="indicators">
+      <div><strong id="turn"></strong><small> / 18巡</small><div class="muted">東場・親 <span id="riichi-indicator"></span></div></div>
+      <div class="dora" id="dora"></div>
+    </div>
+    <div class="river-zone"><p class="zone">捨て牌</p><div class="river" id="river"></div></div>
   </div>
-  <p class="zone">捨て牌</p><div class="river" id="river"></div>
-  <p class="zone">手牌 <span class="muted">（金枠は選択中の牌）</span></p><div class="hand" id="hand"></div>
-  <p id="assist-status" class="assist-caption" role="status" hidden></p>
-  <p class="status" role="status" id="status"></p>
+  <p class="zone hand-zone">手牌 <span class="muted">（金枠は選択中の牌）</span></p><div class="hand" id="hand" role="group" aria-label="手牌"></div>
+  <div class="play-footer">
+    <div>
+      <p id="assist-status" class="assist-caption" role="status" hidden></p>
+      <p class="status" role="status" id="status"></p>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="discard">打牌</button>
+      <button type="button" id="riichi">リーチ</button>
+      <button type="button" id="advance" hidden>次のツモ</button>
+      <button type="button" id="fast" hidden>局末まで進む</button>
+      <button type="button" class="primary" id="next" hidden>次の局</button>
+    </div>
+  </div>
   <div id="result" class="result" hidden></div>
-  <div class="actions">
-    <button type="button" class="primary" id="discard">打牌</button>
-    <button type="button" id="riichi">リーチ</button>
-    <button type="button" id="advance" hidden>次のツモ</button>
-    <button type="button" id="fast" hidden>局末まで進む</button>
-    <button type="button" class="primary" id="next" hidden>次の局</button>
-  </div>
 </section>
 <details class="card" id="analysis">
   <summary>何を切る？ · 向聴数と受け入れ</summary>
