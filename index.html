@@ -37,7 +37,7 @@ small,.muted{color:var(--dim)}
 .dora-label{font-size:.875rem;color:var(--dim)}
 .river{display:grid;grid-template-columns:repeat(6,32px);grid-auto-rows:37px;gap:4px;min-height:119px;align-content:start;margin:.55rem 0 12px}
 .zone{font-size:.875rem;color:var(--dim);margin:.7rem 0 0}
-.hand{--hand-tile-height:clamp(49px,9cqw,72px);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;padding-block:6px 2px}
+.hand{--hand-tile-height:46px;--hand-cell-min:34px;display:grid;grid-template-columns:repeat(14,minmax(var(--hand-cell-min),1fr));gap:3px;align-items:end;padding:7px 3px 3px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#709483 var(--felt);touch-action:manipulation}
 .tile{display:flex;align-items:center;justify-content:center;min-width:0;padding:2px;background:transparent;border:0;border-radius:4px;width:100%;height:clamp(49px,9cqw,67px);user-select:none}
 .hand .tile{height:var(--hand-tile-height)}
 .tile img{display:block;aspect-ratio:3/4;width:min(100%,46px);height:auto;max-height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
@@ -48,7 +48,8 @@ small,.muted{color:var(--dim)}
 button.tile:hover:not(:disabled){background:#ffffff18}
 .tile:disabled{opacity:1}
 .hand.with-assist .tile{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:24px var(--hand-tile-height);gap:4px;justify-items:center;height:auto}
-.hand.with-assist .tile img{grid-area:2/1;width:min(100%,46px)}
+.hand .tile img{flex:none;width:30px;height:40px;max-height:none}
+.hand.with-assist .tile img{grid-area:2/1}
 .assist-mark{display:none}
 .with-assist .assist-mark{display:grid;grid-area:1/1;place-items:center;width:min(100%,26px);height:22px;background:#173029;color:#fff;border:1px solid #b1ccbd;border-radius:5px;font:750 .91rem/1 system-ui,sans-serif;text-align:center;pointer-events:none}
 .with-assist .assist-mark:empty{visibility:hidden}
@@ -88,7 +89,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
  header .offline-status{order:1;flex-basis:100%}
  header .offline-status + .header-actions{margin-inline-start:auto}
  .rotate-hint{display:block;font-size:.85rem;color:var(--dim);margin:0 0 10px}
- .hand{--hand-tile-height:55px;grid-template-columns:repeat(14,minmax(40px,1fr));overflow-x:auto;padding-inline:3px;scrollbar-width:thin;scrollbar-color:#709483 var(--felt)}
+ .hand{--hand-cell-min:40px}
 }
 @container game (orientation:landscape){
  .table-top{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);align-items:start;gap:14px;border-bottom:1px solid var(--line);padding-bottom:8px}
@@ -117,7 +118,6 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
  .river .tile{width:24px;height:27px}
  .river .tile img{width:19px}
  .hand-zone{margin-top:4px}
- .hand{--hand-tile-height:clamp(42px,11.8cqh,60px);gap:3px;padding-block:5px 1px}
  .hand.with-assist .tile{grid-template-rows:20px var(--hand-tile-height);gap:2px}
  .with-assist .assist-mark{height:20px}
  .status{font-size:.85rem;min-height:0}
