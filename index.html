@@ -188,7 +188,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
   <summary>何を切る？ · 向聴数と受け入れ</summary>
   <p id="shanten" class="note"></p>
   <p class="note">向聴数が下がる牌を集計します。枚数は手牌・捨て牌・表ドラ表示牌を除いた残り枚数です。</p>
-  <p class="note">打牌後がテンパイ・1向聴の候補は、残りのツモの確率から期待得点を推定します。2向聴以上の候補はシミュレーションを使います。★は最良、◎は最良の90%以上、○は80%以上、△は70%以上、×は60%以上、－は60%未満です。</p>
+  <p class="note">向聴数を悪化させない打牌について、各巡のツモ確率とその後の打牌から、リーチ前提の期待得点を計算します。★は最良、◎は最良の90%以上、○は80%以上、△は70%以上、×は60%以上、－は60%未満です。期待得点が0の牌には印が付きません。</p>
   <ul class="options" id="options"></ul>
 </details>
 <section class="card" id="stats" hidden aria-labelledby="stats-title">
@@ -201,7 +201,7 @@ summary{cursor:pointer;font-weight:700;min-height:28px}
   <summary>練習ルール</summary>
   <p class="note">東場・親の門前練習です。牌を選んで「打牌」を押すか、同じ牌をもう一度タップします。テンパイする打牌を選ぶとリーチでき、以降はツモ切りです。和了は自動判定します。</p>
   <p class="note">清一色と混一色は指定の牌種から11枚、国士無双は異なる么九牌から9枚を配牌に含めます。以降は通常の牌山からツモります。成績はモードごとに集計します。</p>
-  <p class="note">赤牌・リーチ棒・海底役なし。一発・裏ドラあり。得点は親ツモの3人分の合計です。役満の待ちによる倍付けはありません。</p>
+  <p class="note">赤牌・リーチ棒・海底役なし。一発・裏ドラあり。得点は親ツモの3人分の合計です。和了時の得点には役満の待ちによる倍付けを適用しません。アシストの期待得点では原作に合わせて倍付けを適用します。</p>
   <p class="note">牌画像は、あら氏の『一人麻雀練習機』v1.52同梱のカウ爺氏による牌画です。</p>
 </details>
 </main>
@@ -384,9 +384,19 @@ function scoreHand(counts, round) {
   if (indices.every(i => [19,20,21,23,25,32].includes(i))) globalLimits.push('緑一色');
   if (suitsInHand.size === 1 && indices.every(i => i < 27)) {
     const suitStart = Math.floor(indices[0] / 9) * 9;
-    if ([3,1,1,1,1,1,1,1,3].every((n,i) => counts[suitStart+i] >= n)) globalLimits.push('九蓮宝燈');
+    const pattern = [3,1,1,1,1,1,1,1,3];
+    if (pattern.every((n,i) => counts[suitStart+i] >= n)) {
+      globalLimits.push('九蓮宝燈');
+      if (round.originalAssist && pattern.every((n,i) =>
+        counts[suitStart+i] - Number(suitStart+i === win) === n
+      )) globalLimits.push('純正九蓮宝燈');
+    }
   }
-  if (orphans.every(i => counts[i])) offer([], 0, ['国士無双']);
+  if (orphans.every(i => counts[i])) {
+    const limits = ['国士無双'];
+    if (round.originalAssist && counts[win] === 2) limits.push('国士無双十三面待ち');
+    offer([], 0, limits);
+  }
   if (indices.length === 7 && indices.every(i => counts[i] === 2)) {
     const outside = indices.every(isOutside) ? [['混老頭', 2]] : [];
     offer([...common, ['七対子', 2], ...outside], 25, globalLimits);
@@ -397,7 +407,10 @@ function scoreHand(counts, round) {
     const yaku = [...common];
     const limits = [...globalLimits];
     const add = (when, name, han) => { if (when) yaku.push([name,han]); };
-    if (trips.length === 4) limits.push('四暗刻');
+    if (trips.length === 4) {
+      limits.push('四暗刻');
+      if (round.originalAssist && head === win) limits.push('四暗刻単騎');
+    }
     if ([31,32,33].every(i => trips.includes(i))) limits.push('大三元');
     const windTrips = trips.filter(i => i >= 27 && i <= 30).length;
     if (windTrips === 4) limits.push('大四喜');
@@ -467,246 +480,150 @@ function checkWin(round) {
   }
 }
 
-// Probability of drawing one particular live copy for the first time among
-// all effective tiles, by draw index. Each preceding draw must be a miss.
-function firstHitWeights(total, effective, draws) {
-  const weights = [];
-  let survival = 1;
-  for (let i = 0; i < draws && survival > 0 && total > i; i++) {
-    const weight = survival / (total - i);
-    weights.push(weight);
-    survival = Math.max(0, survival - weight * effective);
-  }
-  return weights;
-}
+const lastAssistDraw = 18;
 
-function assistSampleScore(hand, current, sample, turn, dora, distance, chooseDiscard) {
-  const ura = sample[sample.length - 1];
-  let riichiTurn = 0;
-  for (let i = 0; i < sample.length - 1; i++) {
-    const draw = sample[i];
-    const drawTurn = turn + i + 1;
-    hand[draw]++;
-    const afterDraw = distance(hand);
-    if (afterDraw < 0) {
-      return scoreHand(hand, {draw, turn:drawTurn, dora, ura, riichi:riichiTurn}).points;
-    }
-    if (afterDraw < current) {
-      const decision = chooseDiscard(hand);
-      hand[decision.tile]--;
-      current = decision.nextDistance;
-      // Keep the declaration turn for later draws so only the first
-      // draw after riichi can receive ippatsu.
-      if (current === 0) riichiTurn = drawTurn;
-    } else {
-      hand[draw]--;
-    }
-  }
-  return 0;
-}
-
-function estimateDiscards(round, sampleCount = 192) {
+function estimateDiscards(round) {
+  if (round.turn >= lastAssistDraw) return [];
   const tiles = [...round.hand, round.draw];
   const counts = tally(tiles);
   const remaining = tally([...tiles, ...round.discards, round.dora]).map(n => 4 - n);
-  const total = remaining.reduce((sum,n) => sum + n, 0);
-  const draws = 18 - round.turn;
-  if (!draws) return [];
-
-  const shapeCache = new Map();
-  const drawCache = new Map();
+  const start = round.turn + 1;
+  const shantenCache = new Map();
+  const valuesCache = new Map();
   const scoreCache = new Map();
-  const continuationCache = new Map();
+  const empty = new Float64Array(lastAssistDraw + 2);
+
+  // The original's per-turn denominator shrinks even for branches which
+  // leave the hand intact. The identities of those missed draws are unknown.
+  const pool = turn => 123 - turn;
+
   function distance(hand) {
     const key = hand.join('');
-    if (!shapeCache.has(key)) shapeCache.set(key, shanten(hand).best);
-    return shapeCache.get(key);
+    if (!shantenCache.has(key)) shantenCache.set(key, shanten(hand).best);
+    return shantenCache.get(key);
   }
 
-  function effectiveDraws(hand, current) {
-    const key = hand.join('');
-    if (drawCache.has(key)) return drawCache.get(key);
-    const effective = [];
-    for (let tile = 0; tile < 34; tile++) {
-      if (hand[tile] >= 4 || !remaining[tile]) continue;
-      hand[tile]++;
-      if (distance(hand) < current) effective.push(tile);
-      hand[tile]--;
-    }
-    drawCache.set(key, effective);
-    return effective;
-  }
-
-  // Cache payouts by tenpai shape. Every possible ura indicator that adds
-  // the same number of han produces the same score for a given winning tile.
-  function tenpaiScores(hand, win) {
+  function scores(hand, win) {
     const key = hand.join('') + ':' + win;
     if (scoreCache.has(key)) return scoreCache.get(key);
-    hand[win]++;
-    const base = {draw:win, turn:6, dora:round.dora, ura:0, riichi:0};
-    const dama = scoreHand(hand, base).points;
-    const indicatorHan = Array.from({length:34}, (_, tile) => hand[doraFromIndicator(tile)]);
-    const representative = new Map(indicatorHan.map((han, tile) => [han,tile]));
-    function riichiScores(riichi, turn) {
-      const result = [];
-      for (const [han,ura] of representative) result[han] = scoreHand(hand, {...base, ura, riichi, turn}).points;
-      return result;
+    const uraHan = Array.from({length:34}, (_, tile) => hand[doraFromIndicator(tile)]);
+    const indicators = new Map(uraHan.map((han, tile) => [han, tile]));
+    const later = [];
+    const first = [];
+    for (const [han,ura] of indicators) {
+      const value = {draw:win, dora:round.dora, ura, riichi:2, originalAssist:true};
+      later[han] = scoreHand(hand, {...value, turn:4}).points;
+      first[han] = scoreHand(hand, {...value, turn:3}).points;
     }
-    const scores = {
-      dama, indicatorHan,
-      riichi: [riichiScores(5,7), riichiScores(5,6)],
-      double: [riichiScores(1,3), riichiScores(1,2)]
-    };
-    hand[win]--;
-    scoreCache.set(key, scores);
-    return scores;
+    const entry = {uraHan, later, first};
+    scoreCache.set(key, entry);
+    return entry;
   }
 
-  function tenpaiValue(hand, available, poolSize, turn) {
-    const waits = effectiveDraws(hand, 0);
-    const effective = waits.reduce((sum, tile) => sum + available[tile], 0);
-    if (!effective || turn >= 18) return 0;
-    const weights = firstHitWeights(poolSize, effective, 18 - turn);
-    let dama = 0;
-    let reach = 0;
-    for (const win of waits) {
-      const copies = available[win];
+  function tenpaiValues(hand, result, firstTurn) {
+    let winningCopies = 0;
+    let laterTotal = 0;
+    let firstTotal = 0;
+    for (let win = 0; win < 34; win++) {
+      const copies = remaining[win];
       if (!copies) continue;
-      const scores = tenpaiScores(hand,win);
-      const [later,ippatsu] = turn === 1 ? scores.double : scores.riichi;
-      let firstSum = 0;
-      let waitSum = 0;
-      let missSum = 0;
-      let waitMass = 0;
-      let missMass = 0;
-      for (let indicator = 0; indicator < 34; indicator++) {
-        const count = available[indicator] - Number(indicator === win);
-        if (count <= 0) continue;
-        const han = scores.indicatorHan[indicator];
-        firstSum += count * ippatsu[han];
-        if (waits.includes(indicator)) {
-          waitSum += count * later[han];
-          waitMass += count;
-        } else {
-          missSum += count * later[han];
-          missMass += count;
+      hand[win]++;
+      if (distance(hand) < 0) {
+        const value = scores(hand, win);
+        let later = 0;
+        let first = 0;
+        let unseen = 0;
+        // Exclude the winning copy. The original groups remaining indicators
+        // by han and converts the weighted average payout to whole points.
+        for (let tile = 0; tile < 34; tile++) {
+          const count = remaining[tile] - Number(tile === win);
+          const han = value.uraHan[tile];
+          later += count * value.later[han];
+          first += count * value.first[han];
+          unseen += count;
+        }
+        if (unseen > 0) {
+          laterTotal += copies * Math.trunc(later / unseen);
+          firstTotal += copies * Math.trunc(first / unseen);
+          winningCopies += copies;
         }
       }
-      const misses = poolSize - effective;
-      for (const [i,weight] of weights.entries()) {
-        dama += copies * weight * scores.dama;
-        const fraction = i && misses ? Math.max(0, (misses - i) / misses) : 1;
-        const mass = waitMass + missMass * fraction;
-        const mean = mass > 0 ? (i === 0 ? firstSum : waitSum + missSum * fraction) / mass : scores.dama;
-        reach += copies * weight * mean;
-      }
+      hand[win]--;
     }
-    return Math.max(dama, reach);
+    let continued = 0;
+    for (let turn = lastAssistDraw; turn >= firstTurn; turn--) {
+      const total = pool(turn);
+      const future = (1 - winningCopies / total) * continued;
+      result[turn] = firstTotal / total + future;
+      continued = laterTotal / total + future;
+    }
   }
 
-  function oneShantenValue(hand) {
-    if (draws < 2) return 0;
-    const effective = effectiveDraws(hand, 1);
-    const count = effective.reduce((sum,tile) => sum + remaining[tile], 0);
-    if (!count) return 0;
-    const weights = firstHitWeights(total, count, draws - 1);
-    const misses = total - count;
-    let points = 0;
-    for (const next of effective) {
-      hand[next]++;
-      const alternatives = [];
-      for (let discard = 0; discard < 34; discard++) {
-        if (!hand[discard]) continue;
-        hand[discard]--;
-        if (distance(hand) === 0) alternatives.push(hand.slice());
-        hand[discard]++;
-      }
-      hand[next]--;
-      for (const [i,weight] of weights.entries()) {
-        // The earlier misses were non-effective tiles. Their identities
-        // are unknown, so use their conditional average remaining counts.
-        const available = remaining.map((n, tile) => effective.includes(tile)
-          ? n - Number(tile === next)
-          : misses ? n * (misses - i) / misses : 0);
-        const turn = round.turn + i + 1;
-        const best = alternatives.reduce((max, shape) =>
-          Math.max(max, tenpaiValue(shape, available, total - i - 1, turn)), 0);
-        points += remaining[next] * weight * best;
-      }
-    }
-    return points;
-  }
-
-  function chooseDiscard(hand) {
-    const key = hand.join('');
-    if (continuationCache.has(key)) return continuationCache.get(key);
-    let chosen;
-    let least = Infinity;
-    for (let tile = 0; tile < 34; tile++) {
-      if (!hand[tile]) continue;
-      const same = hand[tile];
-      let nearby = 0;
-      if (tile < 27) {
-        const rank = tile % 9;
-        if (rank > 0) nearby += 2 * hand[tile-1];
-        if (rank > 1) nearby += hand[tile-2];
-        if (rank < 8) nearby += 2 * hand[tile+1];
-        if (rank < 7) nearby += hand[tile+2];
-      }
-      hand[tile]--;
-      const nextDistance = distance(hand);
-      const cost = 1000 * nextDistance + 4 * nearby + (same > 1 ? 12 : 0);
-      if (cost < least) {
-        least = cost;
-        chosen = {tile, nextDistance};
-      }
-      hand[tile]++;
-    }
-    continuationCache.set(key, chosen);
-    return chosen;
-  }
-
-  let samples;
-  function sampleValue(hand, current) {
-    if (!samples) {
-      const unseen = remaining.flatMap((n,tile) => Array(n).fill(tile));
-      let state = [...tiles, ...round.discards, round.dora]
-        .reduce((hash,tile) => Math.imul(hash ^ (tile + 1), 16777619), 2166136261) >>> 0;
-      samples = Array.from({length:sampleCount}, () => {
-        const bag = unseen.slice();
-        for (let i = 0; i <= draws; i++) {
-          state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-          const j = i + Math.floor(state / 4294967296 * (bag.length - i));
-          [bag[i],bag[j]] = [bag[j],bag[i]];
+  function value(hand, current, firstTurn) {
+    if (firstTurn + current > lastAssistDraw) return empty;
+    const key = hand.join('') + ':' + remaining.join('');
+    const cached = valuesCache.get(key);
+    if (cached && cached.firstTurn <= firstTurn) return cached.result;
+    const result = new Float64Array(lastAssistDraw + 2);
+    if (current === 0) tenpaiValues(hand, result, firstTurn);
+    else {
+      const branches = [];
+      for (let draw = 0; draw < 34; draw++) {
+        const copies = remaining[draw];
+        if (!copies) continue;
+        hand[draw]++;
+        if (distance(hand) < current) {
+          remaining[draw]--;
+          const best = new Float64Array(lastAssistDraw + 2);
+          for (let tile = 0; tile < 34; tile++) {
+            if (!hand[tile] || tile === draw) continue;
+            hand[tile]--;
+            if (distance(hand) < current) {
+              const continuation = value(hand, current - 1, firstTurn + 1);
+              for (let turn = firstTurn + 1; turn <= lastAssistDraw; turn++) {
+                best[turn] = Math.max(best[turn], continuation[turn]);
+              }
+            }
+            hand[tile]++;
+          }
+          remaining[draw]++;
+          branches.push({copies, best});
         }
-        return bag.slice(0, draws + 1);
-      });
+        hand[draw]--;
+      }
+      for (let turn = lastAssistDraw - current; turn >= firstTurn; turn--) {
+        const stay = result[turn + 1];
+        let change = 0;
+        let changeCopies = 0;
+        for (const {copies,best} of branches) {
+          if (best[turn + 1] > stay) {
+            change += copies * best[turn + 1] / pool(turn);
+            changeCopies += copies;
+          }
+        }
+        result[turn] = change + (1 - changeCopies / pool(turn)) * stay;
+      }
     }
-    return samples.reduce((sum, sample) =>
-      sum + assistSampleScore(hand.slice(), current, sample, round.turn, round.dora, distance, chooseDiscard), 0) / sampleCount;
+    valuesCache.set(key, {firstTurn, result});
+    return result;
   }
 
+  const current = distance(counts);
   return [...new Set(tiles)].map(tile => {
     counts[tile]--;
     const shanten = distance(counts);
-    const points = shanten === 0 ? tenpaiValue(counts, remaining, total, round.turn)
-      : shanten === 1 ? oneShantenValue(counts) : sampleValue(counts, shanten);
+    const points = shanten === current ? value(counts, shanten, start)[start] : 0;
     counts[tile]++;
     return {tile, points, shanten};
   });
 }
 
 function assistSymbol(points, best) {
-  if (best <= 0) return '－';
-  if (best - points < 1e-8) return '★';
-  if (points >= best * .9) return '◎';
-  if (points >= best * .8) return '○';
-  if (points >= best * .7) return '△';
-  if (points >= best * .6) return '×';
-  return '－';
+  if (points === 0 || best === 0) return '';
+  return ['－','－','－','－','－','－','×','△','○','◎','★'][Math.floor(points / best * 10)];
 }
 
-const workerSource = "const modeNames = { normal: '通常', chinitsu: '清一色', honitsu: '混一色', kokushi: '国士無双' };\nconst honors = ['東','南','西','北','白','發','中'];\nconst orphans = [0,8,9,17,18,26,27,28,29,30,31,32,33];\nconst isTerminal = tile => tile < 27 && [0,8].includes(tile % 9);\nconst isOutside = tile => tile >= 27 || isTerminal(tile);\nconst tileName = tile => tile < 27 ? (tile % 9 + 1) + ['萬','筒','索'][Math.floor(tile / 9)] : honors[tile - 27];\nfunction doraFromIndicator(tile) {\n  if (tile < 27) return Math.floor(tile / 9) * 9 + (tile + 1) % 9;\n  if (tile < 31) return 27 + (tile - 26) % 4;\n  return 31 + (tile - 30) % 3;\n}\nconst tally = tiles => {\n  const counts = Array(34).fill(0);\n  for (const tile of tiles) counts[tile]++;\n  return counts;\n};\nconst suits = [new Map(), new Map()];\n\n// Enumerate (melds, incomplete groups, pairs) for one suit. Each field uses 4 bits.\nfunction suitShapes(tiles, honor = false) {\n  const cache = suits[Number(honor)];\n  const key = tiles.reduceRight((sum, count) => sum * 5 + count, 0);\n  if (cache.has(key)) return cache.get(key);\n  const first = tiles.findIndex(Boolean);\n  if (first < 0) return [0];\n  const shapes = new Set();\n  function take(indices, value) {\n    for (const i of indices) tiles[i]--;\n    for (const shape of suitShapes(tiles, honor)) shapes.add(shape + value);\n    for (const i of indices) tiles[i]++;\n  }\n  take([first], 0);\n  if (tiles[first] >= 2) take([first, first], 256);\n  if (tiles[first] >= 3) take([first, first, first], 1);\n  if (!honor) {\n    if (tiles[first + 1]) take([first, first + 1], 16);\n    if (tiles[first + 2]) take([first, first + 2], 16);\n    if (tiles[first + 1] && tiles[first + 2]) take([first, first + 1, first + 2], 1);\n  }\n  const result = Array.from(shapes);\n  if (cache.size > 25000) cache.clear();\n  cache.set(key, result);\n  return result;\n}\n\nfunction shanten(counts) {\n  const a = suitShapes(counts.slice(0, 9));\n  const b = suitShapes(counts.slice(9, 18));\n  const c = suitShapes(counts.slice(18, 27));\n  const d = suitShapes(counts.slice(27), true);\n  let regular = 8;\n  for (const x of a) for (const y of b) for (const z of c) for (const w of d) {\n    const total = x + y + z + w;\n    const melds = total & 15;\n    const pairs = total >> 8;\n    const head = Number(pairs > 0);\n    const blocks = ((total >> 4) & 15) + pairs - head;\n    regular = Math.min(regular, 8 - 2 * melds - Math.min(blocks, 4 - melds) - head);\n  }\n  const seven = 6 - counts.filter(n => n >= 2).length + Math.max(0, 7 - counts.filter(Boolean).length);\n  const thirteen = 13 - orphans.filter(tile => counts[tile]).length - Number(orphans.some(tile => counts[tile] > 1));\n  return { regular, seven, thirteen, best: Math.min(regular, seven, thirteen) };\n}\n\nfunction improvingTiles(counts, seen) {\n  const current = shanten(counts).best;\n  const tiles = [];\n  for (let tile = 0; tile < 34; tile++) {\n    const left = 4 - seen[tile];\n    if (left <= 0) continue;\n    counts[tile]++;\n    if (shanten(counts).best < current) tiles.push({ tile, left });\n    counts[tile]--;\n  }\n  return { current, tiles, total: tiles.reduce((sum, tile) => sum + tile.left, 0) };\n}\n\nfunction discardOptions(round) {\n  const tiles = [...round.hand, round.draw];\n  const counts = tally(tiles);\n  const seen = tally([...tiles, ...round.discards, round.dora]);\n  return [...new Set(tiles)].map(tile => {\n    counts[tile]--;\n    const option = { tile, ...improvingTiles(counts, seen) };\n    counts[tile]++;\n    return option;\n  }).sort((a,b) => a.current - b.current || b.total - a.total || a.tile - b.tile);\n}\n\nfunction shuffle(tiles) {\n  for (let i = tiles.length - 1; i > 0; i--) {\n    const j = Math.floor(Math.random() * (i + 1));\n    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];\n  }\n  return tiles;\n}\n\nfunction newRound(mode) {\n  const wall = shuffle(Array.from({length: 136}, (_, i) => i % 34));\n  const suit = Math.floor(Math.random() * 3);\n  const inSuit = tile => tile < 27 && Math.floor(tile / 9) === suit;\n  const hand = [];\n  if (mode === 'kokushi') {\n    for (const tile of shuffle([...orphans]).slice(0, 9)) hand.push(...wall.splice(wall.indexOf(tile), 1));\n  }\n  if (mode === 'chinitsu' || mode === 'honitsu') {\n    const eligible = mode === 'chinitsu' ? inSuit : tile => inSuit(tile) || tile >= 27;\n    while (hand.length < 11) hand.push(...wall.splice(wall.findIndex(eligible), 1));\n  }\n  hand.push(...wall.splice(0, 13 - hand.length));\n  hand.sort((a,b) => a-b);\n  const dora = wall.pop();\n  const ura = wall.pop();\n  return { mode, hand, dora, ura, wall: wall.slice(0,18), draw: wall[0], turn: 1, discards: [],\n    riichi: 0, firstTenpai: shanten(tally(hand)).best === 0 ? 1 : 0, progression: [], result: null };\n}\n\nfunction discard(round, index, declareRiichi = false) {\n  const tiles = [...round.hand, round.draw];\n  if (round.result || index < 0 || index > 13 || (round.riichi && index !== 13)) return false;\n  const [tile] = tiles.splice(index, 1);\n  const current = shanten(tally(tiles)).best;\n  if (declareRiichi && (round.riichi || current !== 0 || round.turn >= 18)) return false;\n  round.hand = tiles.sort((a,b) => a-b);\n  round.progression.push(current);\n  round.discards.push(tile);\n  if (declareRiichi) round.riichi = round.turn;\n  if (current === 0 && !round.firstTenpai) round.firstTenpai = round.turn;\n  if (round.turn === 18) {\n    round.draw = null;\n    round.result = { kind: 'draw', current };\n  } else {\n    round.draw = round.wall[round.turn++];\n    checkWin(round);\n  }\n  return true;\n}\n\nfunction scoreHand(counts, round) {\n  const win = round.draw;\n  const indices = counts.flatMap((n,i) => n ? [i] : []);\n  const suitsInHand = new Set(indices.filter(i => i < 27).map(i => Math.floor(i/9)));\n  const common = [['門前清自摸和', 1]];\n  if (round.riichi) {\n    common.push(round.riichi === 1 ? ['ダブルリーチ', 2] : ['リーチ', 1]);\n    if (round.turn === round.riichi + 1) common.push(['一発', 1]);\n  }\n  if (indices.every(i => !isOutside(i))) common.push(['断么九', 1]);\n  if (suitsInHand.size === 1) common.push(indices.some(i => i >= 27) ? ['混一色', 3] : ['清一色', 6]);\n  const dora = counts[doraFromIndicator(round.dora)];\n  const ura = round.riichi ? counts[doraFromIndicator(round.ura)] : 0;\n  if (dora) common.push(['ドラ', dora]);\n  if (ura) common.push(['裏ドラ', ura]);\n  let best = null;\n  function offer(yaku, fu, limits = []) {\n    if (round.turn === 1) limits = [...limits, '天和'];\n    const han = yaku.reduce((n, [,value]) => n + value, 0);\n    let cap = '';\n    let base = fu * 2 ** (han + 2);\n    if (limits.length || han >= 13) {\n      cap = limits.length > 1 ? `${limits.length}倍役満` : '役満';\n      base = 8000 * (limits.length || 1);\n    } else if (han >= 11) { cap = '三倍満'; base = 6000; }\n    else if (han >= 8) { cap = '倍満'; base = 4000; }\n    else if (han >= 6) { cap = '跳満'; base = 3000; }\n    else if (han >= 5 || base >= 2000) { cap = '満貫'; base = 2000; }\n    const payment = Math.ceil(base * 2 / 100) * 100;\n    const result = { kind: 'win', points: payment * 3, payment, han, fu, cap, yaku, limits };\n    if (!best || result.points > best.points || (result.points === best.points && han > best.han)) best = result;\n  }\n\n  const globalLimits = [];\n  if (indices.every(i => i >= 27)) globalLimits.push('字一色');\n  if (indices.every(isTerminal)) globalLimits.push('清老頭');\n  if (indices.every(i => [19,20,21,23,25,32].includes(i))) globalLimits.push('緑一色');\n  if (suitsInHand.size === 1 && indices.every(i => i < 27)) {\n    const suitStart = Math.floor(indices[0] / 9) * 9;\n    if ([3,1,1,1,1,1,1,1,3].every((n,i) => counts[suitStart+i] >= n)) globalLimits.push('九蓮宝燈');\n  }\n  if (orphans.every(i => counts[i])) offer([], 0, ['国士無双']);\n  if (indices.length === 7 && indices.every(i => counts[i] === 2)) {\n    const outside = indices.every(isOutside) ? [['混老頭', 2]] : [];\n    offer([...common, ['七対子', 2], ...outside], 25, globalLimits);\n  }\n  function evaluate(head, melds) {\n    const sequences = melds.filter(m => m.sequence).map(m => m.tile);\n    const trips = melds.filter(m => !m.sequence).map(m => m.tile);\n    const yaku = [...common];\n    const limits = [...globalLimits];\n    const add = (when, name, han) => { if (when) yaku.push([name,han]); };\n    if (trips.length === 4) limits.push('四暗刻');\n    if ([31,32,33].every(i => trips.includes(i))) limits.push('大三元');\n    const windTrips = trips.filter(i => i >= 27 && i <= 30).length;\n    if (windTrips === 4) limits.push('大四喜');\n    if (windTrips === 3 && head >= 27 && head <= 30) limits.push('小四喜');\n    add(trips.includes(27), 'ダブ東', 2);\n    for (const i of [31,32,33]) add(trips.includes(i), honors[i-27], 1);\n    add(trips.length === 4, '対々和', 2);\n    add(trips.length === 3, '三暗刻', 2);\n    add([31,32,33].includes(head) && trips.filter(i => i >= 31).length === 2, '小三元', 2);\n    add(indices.every(isOutside), '混老頭', 2);\n    const seqPairs = [...new Set(sequences)].reduce((n,i) => n + Math.floor(sequences.filter(t => t === i).length/2), 0);\n    add(seqPairs === 2, '二盃口', 3);\n    add(seqPairs === 1, '一盃口', 1);\n    add(sequences.some(i => i < 9 && sequences.includes(i+9) && sequences.includes(i+18)), '三色同順', 2);\n    add(trips.some(i => i < 9 && trips.includes(i+9) && trips.includes(i+18)), '三色同刻', 2);\n    add([0,9,18].some(i => [i,i+3,i+6].every(t => sequences.includes(t))), '一気通貫', 2);\n    const outside = sequences.length && isOutside(head) && trips.every(isOutside) && sequences.every(i => [0,6].includes(i%9));\n    add(outside && indices.some(i => i >= 27), '混全帯么九', 2);\n    add(outside && indices.every(i => i < 27), '純全帯么九', 3);\n    const headFu = head === 27 ? 4 : head >= 31 ? 2 : 0;\n    const tripFu = trips.reduce((n,i) => n + (isOutside(i) ? 8 : 4), 0);\n    function wait(waitFu) {\n      if (sequences.length === 4 && headFu === 0 && waitFu === 0) offer([...yaku,['平和',1]], 20, limits);\n      else offer(yaku, Math.ceil((22 + headFu + tripFu + waitFu)/10)*10, limits);\n    }\n    if (head === win) wait(2);\n    if (trips.includes(win)) wait(0);\n    for (const start of sequences) {\n      if (win < start || win > start+2) continue;\n      const closed = win === start+1 || (start%9 === 0 && win === start+2) || (start%9 === 6 && win === start);\n      wait(closed ? 2 : 0);\n    }\n  }\n  const remaining = counts.slice();\n  const melds = [];\n  function split(head) {\n    const tile = remaining.findIndex(Boolean);\n    if (tile < 0) { evaluate(head, melds); return; }\n    if (remaining[tile] >= 3) {\n      remaining[tile] -= 3;\n      melds.push({tile, sequence:false});\n      split(head);\n      melds.pop();\n      remaining[tile] += 3;\n    }\n    if (tile < 27 && tile%9 < 7 && remaining[tile+1] && remaining[tile+2]) {\n      remaining[tile]--; remaining[tile+1]--; remaining[tile+2]--;\n      melds.push({tile, sequence:true});\n      split(head);\n      melds.pop();\n      remaining[tile]++; remaining[tile+1]++; remaining[tile+2]++;\n    }\n  }\n  for (const head of indices.filter(i => counts[i] >= 2)) {\n    remaining[head] -= 2;\n    split(head);\n    remaining[head] += 2;\n  }\n  return best;\n}\n\nfunction checkWin(round) {\n  const counts = tally([...round.hand, round.draw]);\n  if (shanten(counts).best < 0) {\n    round.result = scoreHand(counts, round);\n    round.firstTenpai ||= round.turn;\n  }\n}\n\n// Probability of drawing one particular live copy for the first time among\n// all effective tiles, by draw index. Each preceding draw must be a miss.\nfunction firstHitWeights(total, effective, draws) {\n  const weights = [];\n  let survival = 1;\n  for (let i = 0; i < draws && survival > 0 && total > i; i++) {\n    const weight = survival / (total - i);\n    weights.push(weight);\n    survival = Math.max(0, survival - weight * effective);\n  }\n  return weights;\n}\n\nfunction assistSampleScore(hand, current, sample, turn, dora, distance, chooseDiscard) {\n  const ura = sample[sample.length - 1];\n  let riichiTurn = 0;\n  for (let i = 0; i < sample.length - 1; i++) {\n    const draw = sample[i];\n    const drawTurn = turn + i + 1;\n    hand[draw]++;\n    const afterDraw = distance(hand);\n    if (afterDraw < 0) {\n      return scoreHand(hand, {draw, turn:drawTurn, dora, ura, riichi:riichiTurn}).points;\n    }\n    if (afterDraw < current) {\n      const decision = chooseDiscard(hand);\n      hand[decision.tile]--;\n      current = decision.nextDistance;\n      // Keep the declaration turn for later draws so only the first\n      // draw after riichi can receive ippatsu.\n      if (current === 0) riichiTurn = drawTurn;\n    } else {\n      hand[draw]--;\n    }\n  }\n  return 0;\n}\n\nfunction estimateDiscards(round, sampleCount = 192) {\n  const tiles = [...round.hand, round.draw];\n  const counts = tally(tiles);\n  const remaining = tally([...tiles, ...round.discards, round.dora]).map(n => 4 - n);\n  const total = remaining.reduce((sum,n) => sum + n, 0);\n  const draws = 18 - round.turn;\n  if (!draws) return [];\n\n  const shapeCache = new Map();\n  const drawCache = new Map();\n  const scoreCache = new Map();\n  const continuationCache = new Map();\n  function distance(hand) {\n    const key = hand.join('');\n    if (!shapeCache.has(key)) shapeCache.set(key, shanten(hand).best);\n    return shapeCache.get(key);\n  }\n\n  function effectiveDraws(hand, current) {\n    const key = hand.join('');\n    if (drawCache.has(key)) return drawCache.get(key);\n    const effective = [];\n    for (let tile = 0; tile < 34; tile++) {\n      if (hand[tile] >= 4 || !remaining[tile]) continue;\n      hand[tile]++;\n      if (distance(hand) < current) effective.push(tile);\n      hand[tile]--;\n    }\n    drawCache.set(key, effective);\n    return effective;\n  }\n\n  // Cache payouts by tenpai shape. Every possible ura indicator that adds\n  // the same number of han produces the same score for a given winning tile.\n  function tenpaiScores(hand, win) {\n    const key = hand.join('') + ':' + win;\n    if (scoreCache.has(key)) return scoreCache.get(key);\n    hand[win]++;\n    const base = {draw:win, turn:6, dora:round.dora, ura:0, riichi:0};\n    const dama = scoreHand(hand, base).points;\n    const indicatorHan = Array.from({length:34}, (_, tile) => hand[doraFromIndicator(tile)]);\n    const representative = new Map(indicatorHan.map((han, tile) => [han,tile]));\n    function riichiScores(riichi, turn) {\n      const result = [];\n      for (const [han,ura] of representative) result[han] = scoreHand(hand, {...base, ura, riichi, turn}).points;\n      return result;\n    }\n    const scores = {\n      dama, indicatorHan,\n      riichi: [riichiScores(5,7), riichiScores(5,6)],\n      double: [riichiScores(1,3), riichiScores(1,2)]\n    };\n    hand[win]--;\n    scoreCache.set(key, scores);\n    return scores;\n  }\n\n  function tenpaiValue(hand, available, poolSize, turn) {\n    const waits = effectiveDraws(hand, 0);\n    const effective = waits.reduce((sum, tile) => sum + available[tile], 0);\n    if (!effective || turn >= 18) return 0;\n    const weights = firstHitWeights(poolSize, effective, 18 - turn);\n    let dama = 0;\n    let reach = 0;\n    for (const win of waits) {\n      const copies = available[win];\n      if (!copies) continue;\n      const scores = tenpaiScores(hand,win);\n      const [later,ippatsu] = turn === 1 ? scores.double : scores.riichi;\n      let firstSum = 0;\n      let waitSum = 0;\n      let missSum = 0;\n      let waitMass = 0;\n      let missMass = 0;\n      for (let indicator = 0; indicator < 34; indicator++) {\n        const count = available[indicator] - Number(indicator === win);\n        if (count <= 0) continue;\n        const han = scores.indicatorHan[indicator];\n        firstSum += count * ippatsu[han];\n        if (waits.includes(indicator)) {\n          waitSum += count * later[han];\n          waitMass += count;\n        } else {\n          missSum += count * later[han];\n          missMass += count;\n        }\n      }\n      const misses = poolSize - effective;\n      for (const [i,weight] of weights.entries()) {\n        dama += copies * weight * scores.dama;\n        const fraction = i && misses ? Math.max(0, (misses - i) / misses) : 1;\n        const mass = waitMass + missMass * fraction;\n        const mean = mass > 0 ? (i === 0 ? firstSum : waitSum + missSum * fraction) / mass : scores.dama;\n        reach += copies * weight * mean;\n      }\n    }\n    return Math.max(dama, reach);\n  }\n\n  function oneShantenValue(hand) {\n    if (draws < 2) return 0;\n    const effective = effectiveDraws(hand, 1);\n    const count = effective.reduce((sum,tile) => sum + remaining[tile], 0);\n    if (!count) return 0;\n    const weights = firstHitWeights(total, count, draws - 1);\n    const misses = total - count;\n    let points = 0;\n    for (const next of effective) {\n      hand[next]++;\n      const alternatives = [];\n      for (let discard = 0; discard < 34; discard++) {\n        if (!hand[discard]) continue;\n        hand[discard]--;\n        if (distance(hand) === 0) alternatives.push(hand.slice());\n        hand[discard]++;\n      }\n      hand[next]--;\n      for (const [i,weight] of weights.entries()) {\n        // The earlier misses were non-effective tiles. Their identities\n        // are unknown, so use their conditional average remaining counts.\n        const available = remaining.map((n, tile) => effective.includes(tile)\n          ? n - Number(tile === next)\n          : misses ? n * (misses - i) / misses : 0);\n        const turn = round.turn + i + 1;\n        const best = alternatives.reduce((max, shape) =>\n          Math.max(max, tenpaiValue(shape, available, total - i - 1, turn)), 0);\n        points += remaining[next] * weight * best;\n      }\n    }\n    return points;\n  }\n\n  function chooseDiscard(hand) {\n    const key = hand.join('');\n    if (continuationCache.has(key)) return continuationCache.get(key);\n    let chosen;\n    let least = Infinity;\n    for (let tile = 0; tile < 34; tile++) {\n      if (!hand[tile]) continue;\n      const same = hand[tile];\n      let nearby = 0;\n      if (tile < 27) {\n        const rank = tile % 9;\n        if (rank > 0) nearby += 2 * hand[tile-1];\n        if (rank > 1) nearby += hand[tile-2];\n        if (rank < 8) nearby += 2 * hand[tile+1];\n        if (rank < 7) nearby += hand[tile+2];\n      }\n      hand[tile]--;\n      const nextDistance = distance(hand);\n      const cost = 1000 * nextDistance + 4 * nearby + (same > 1 ? 12 : 0);\n      if (cost < least) {\n        least = cost;\n        chosen = {tile, nextDistance};\n      }\n      hand[tile]++;\n    }\n    continuationCache.set(key, chosen);\n    return chosen;\n  }\n\n  let samples;\n  function sampleValue(hand, current) {\n    if (!samples) {\n      const unseen = remaining.flatMap((n,tile) => Array(n).fill(tile));\n      let state = [...tiles, ...round.discards, round.dora]\n        .reduce((hash,tile) => Math.imul(hash ^ (tile + 1), 16777619), 2166136261) >>> 0;\n      samples = Array.from({length:sampleCount}, () => {\n        const bag = unseen.slice();\n        for (let i = 0; i <= draws; i++) {\n          state = (Math.imul(state, 1664525) + 1013904223) >>> 0;\n          const j = i + Math.floor(state / 4294967296 * (bag.length - i));\n          [bag[i],bag[j]] = [bag[j],bag[i]];\n        }\n        return bag.slice(0, draws + 1);\n      });\n    }\n    return samples.reduce((sum, sample) =>\n      sum + assistSampleScore(hand.slice(), current, sample, round.turn, round.dora, distance, chooseDiscard), 0) / sampleCount;\n  }\n\n  return [...new Set(tiles)].map(tile => {\n    counts[tile]--;\n    const shanten = distance(counts);\n    const points = shanten === 0 ? tenpaiValue(counts, remaining, total, round.turn)\n      : shanten === 1 ? oneShantenValue(counts) : sampleValue(counts, shanten);\n    counts[tile]++;\n    return {tile, points, shanten};\n  });\n}\n\nfunction assistSymbol(points, best) {\n  if (best <= 0) return '－';\n  if (best - points < 1e-8) return '★';\n  if (points >= best * .9) return '◎';\n  if (points >= best * .8) return '○';\n  if (points >= best * .7) return '△';\n  if (points >= best * .6) return '×';\n  return '－';\n}\n\nself.onmessage = ({data}) => self.postMessage(estimateDiscards(data));";
+const workerSource = "const modeNames = { normal: '通常', chinitsu: '清一色', honitsu: '混一色', kokushi: '国士無双' };\nconst honors = ['東','南','西','北','白','發','中'];\nconst orphans = [0,8,9,17,18,26,27,28,29,30,31,32,33];\nconst isTerminal = tile => tile < 27 && [0,8].includes(tile % 9);\nconst isOutside = tile => tile >= 27 || isTerminal(tile);\nconst tileName = tile => tile < 27 ? (tile % 9 + 1) + ['萬','筒','索'][Math.floor(tile / 9)] : honors[tile - 27];\nfunction doraFromIndicator(tile) {\n  if (tile < 27) return Math.floor(tile / 9) * 9 + (tile + 1) % 9;\n  if (tile < 31) return 27 + (tile - 26) % 4;\n  return 31 + (tile - 30) % 3;\n}\nconst tally = tiles => {\n  const counts = Array(34).fill(0);\n  for (const tile of tiles) counts[tile]++;\n  return counts;\n};\nconst suits = [new Map(), new Map()];\n\n// Enumerate (melds, incomplete groups, pairs) for one suit. Each field uses 4 bits.\nfunction suitShapes(tiles, honor = false) {\n  const cache = suits[Number(honor)];\n  const key = tiles.reduceRight((sum, count) => sum * 5 + count, 0);\n  if (cache.has(key)) return cache.get(key);\n  const first = tiles.findIndex(Boolean);\n  if (first < 0) return [0];\n  const shapes = new Set();\n  function take(indices, value) {\n    for (const i of indices) tiles[i]--;\n    for (const shape of suitShapes(tiles, honor)) shapes.add(shape + value);\n    for (const i of indices) tiles[i]++;\n  }\n  take([first], 0);\n  if (tiles[first] >= 2) take([first, first], 256);\n  if (tiles[first] >= 3) take([first, first, first], 1);\n  if (!honor) {\n    if (tiles[first + 1]) take([first, first + 1], 16);\n    if (tiles[first + 2]) take([first, first + 2], 16);\n    if (tiles[first + 1] && tiles[first + 2]) take([first, first + 1, first + 2], 1);\n  }\n  const result = Array.from(shapes);\n  if (cache.size > 25000) cache.clear();\n  cache.set(key, result);\n  return result;\n}\n\nfunction shanten(counts) {\n  const a = suitShapes(counts.slice(0, 9));\n  const b = suitShapes(counts.slice(9, 18));\n  const c = suitShapes(counts.slice(18, 27));\n  const d = suitShapes(counts.slice(27), true);\n  let regular = 8;\n  for (const x of a) for (const y of b) for (const z of c) for (const w of d) {\n    const total = x + y + z + w;\n    const melds = total & 15;\n    const pairs = total >> 8;\n    const head = Number(pairs > 0);\n    const blocks = ((total >> 4) & 15) + pairs - head;\n    regular = Math.min(regular, 8 - 2 * melds - Math.min(blocks, 4 - melds) - head);\n  }\n  const seven = 6 - counts.filter(n => n >= 2).length + Math.max(0, 7 - counts.filter(Boolean).length);\n  const thirteen = 13 - orphans.filter(tile => counts[tile]).length - Number(orphans.some(tile => counts[tile] > 1));\n  return { regular, seven, thirteen, best: Math.min(regular, seven, thirteen) };\n}\n\nfunction improvingTiles(counts, seen) {\n  const current = shanten(counts).best;\n  const tiles = [];\n  for (let tile = 0; tile < 34; tile++) {\n    const left = 4 - seen[tile];\n    if (left <= 0) continue;\n    counts[tile]++;\n    if (shanten(counts).best < current) tiles.push({ tile, left });\n    counts[tile]--;\n  }\n  return { current, tiles, total: tiles.reduce((sum, tile) => sum + tile.left, 0) };\n}\n\nfunction discardOptions(round) {\n  const tiles = [...round.hand, round.draw];\n  const counts = tally(tiles);\n  const seen = tally([...tiles, ...round.discards, round.dora]);\n  return [...new Set(tiles)].map(tile => {\n    counts[tile]--;\n    const option = { tile, ...improvingTiles(counts, seen) };\n    counts[tile]++;\n    return option;\n  }).sort((a,b) => a.current - b.current || b.total - a.total || a.tile - b.tile);\n}\n\nfunction shuffle(tiles) {\n  for (let i = tiles.length - 1; i > 0; i--) {\n    const j = Math.floor(Math.random() * (i + 1));\n    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];\n  }\n  return tiles;\n}\n\nfunction newRound(mode) {\n  const wall = shuffle(Array.from({length: 136}, (_, i) => i % 34));\n  const suit = Math.floor(Math.random() * 3);\n  const inSuit = tile => tile < 27 && Math.floor(tile / 9) === suit;\n  const hand = [];\n  if (mode === 'kokushi') {\n    for (const tile of shuffle([...orphans]).slice(0, 9)) hand.push(...wall.splice(wall.indexOf(tile), 1));\n  }\n  if (mode === 'chinitsu' || mode === 'honitsu') {\n    const eligible = mode === 'chinitsu' ? inSuit : tile => inSuit(tile) || tile >= 27;\n    while (hand.length < 11) hand.push(...wall.splice(wall.findIndex(eligible), 1));\n  }\n  hand.push(...wall.splice(0, 13 - hand.length));\n  hand.sort((a,b) => a-b);\n  const dora = wall.pop();\n  const ura = wall.pop();\n  return { mode, hand, dora, ura, wall: wall.slice(0,18), draw: wall[0], turn: 1, discards: [],\n    riichi: 0, firstTenpai: shanten(tally(hand)).best === 0 ? 1 : 0, progression: [], result: null };\n}\n\nfunction discard(round, index, declareRiichi = false) {\n  const tiles = [...round.hand, round.draw];\n  if (round.result || index < 0 || index > 13 || (round.riichi && index !== 13)) return false;\n  const [tile] = tiles.splice(index, 1);\n  const current = shanten(tally(tiles)).best;\n  if (declareRiichi && (round.riichi || current !== 0 || round.turn >= 18)) return false;\n  round.hand = tiles.sort((a,b) => a-b);\n  round.progression.push(current);\n  round.discards.push(tile);\n  if (declareRiichi) round.riichi = round.turn;\n  if (current === 0 && !round.firstTenpai) round.firstTenpai = round.turn;\n  if (round.turn === 18) {\n    round.draw = null;\n    round.result = { kind: 'draw', current };\n  } else {\n    round.draw = round.wall[round.turn++];\n    checkWin(round);\n  }\n  return true;\n}\n\nfunction scoreHand(counts, round) {\n  const win = round.draw;\n  const indices = counts.flatMap((n,i) => n ? [i] : []);\n  const suitsInHand = new Set(indices.filter(i => i < 27).map(i => Math.floor(i/9)));\n  const common = [['門前清自摸和', 1]];\n  if (round.riichi) {\n    common.push(round.riichi === 1 ? ['ダブルリーチ', 2] : ['リーチ', 1]);\n    if (round.turn === round.riichi + 1) common.push(['一発', 1]);\n  }\n  if (indices.every(i => !isOutside(i))) common.push(['断么九', 1]);\n  if (suitsInHand.size === 1) common.push(indices.some(i => i >= 27) ? ['混一色', 3] : ['清一色', 6]);\n  const dora = counts[doraFromIndicator(round.dora)];\n  const ura = round.riichi ? counts[doraFromIndicator(round.ura)] : 0;\n  if (dora) common.push(['ドラ', dora]);\n  if (ura) common.push(['裏ドラ', ura]);\n  let best = null;\n  function offer(yaku, fu, limits = []) {\n    if (round.turn === 1) limits = [...limits, '天和'];\n    const han = yaku.reduce((n, [,value]) => n + value, 0);\n    let cap = '';\n    let base = fu * 2 ** (han + 2);\n    if (limits.length || han >= 13) {\n      cap = limits.length > 1 ? `${limits.length}倍役満` : '役満';\n      base = 8000 * (limits.length || 1);\n    } else if (han >= 11) { cap = '三倍満'; base = 6000; }\n    else if (han >= 8) { cap = '倍満'; base = 4000; }\n    else if (han >= 6) { cap = '跳満'; base = 3000; }\n    else if (han >= 5 || base >= 2000) { cap = '満貫'; base = 2000; }\n    const payment = Math.ceil(base * 2 / 100) * 100;\n    const result = { kind: 'win', points: payment * 3, payment, han, fu, cap, yaku, limits };\n    if (!best || result.points > best.points || (result.points === best.points && han > best.han)) best = result;\n  }\n\n  const globalLimits = [];\n  if (indices.every(i => i >= 27)) globalLimits.push('字一色');\n  if (indices.every(isTerminal)) globalLimits.push('清老頭');\n  if (indices.every(i => [19,20,21,23,25,32].includes(i))) globalLimits.push('緑一色');\n  if (suitsInHand.size === 1 && indices.every(i => i < 27)) {\n    const suitStart = Math.floor(indices[0] / 9) * 9;\n    const pattern = [3,1,1,1,1,1,1,1,3];\n    if (pattern.every((n,i) => counts[suitStart+i] >= n)) {\n      globalLimits.push('九蓮宝燈');\n      if (round.originalAssist && pattern.every((n,i) =>\n        counts[suitStart+i] - Number(suitStart+i === win) === n\n      )) globalLimits.push('純正九蓮宝燈');\n    }\n  }\n  if (orphans.every(i => counts[i])) {\n    const limits = ['国士無双'];\n    if (round.originalAssist && counts[win] === 2) limits.push('国士無双十三面待ち');\n    offer([], 0, limits);\n  }\n  if (indices.length === 7 && indices.every(i => counts[i] === 2)) {\n    const outside = indices.every(isOutside) ? [['混老頭', 2]] : [];\n    offer([...common, ['七対子', 2], ...outside], 25, globalLimits);\n  }\n  function evaluate(head, melds) {\n    const sequences = melds.filter(m => m.sequence).map(m => m.tile);\n    const trips = melds.filter(m => !m.sequence).map(m => m.tile);\n    const yaku = [...common];\n    const limits = [...globalLimits];\n    const add = (when, name, han) => { if (when) yaku.push([name,han]); };\n    if (trips.length === 4) {\n      limits.push('四暗刻');\n      if (round.originalAssist && head === win) limits.push('四暗刻単騎');\n    }\n    if ([31,32,33].every(i => trips.includes(i))) limits.push('大三元');\n    const windTrips = trips.filter(i => i >= 27 && i <= 30).length;\n    if (windTrips === 4) limits.push('大四喜');\n    if (windTrips === 3 && head >= 27 && head <= 30) limits.push('小四喜');\n    add(trips.includes(27), 'ダブ東', 2);\n    for (const i of [31,32,33]) add(trips.includes(i), honors[i-27], 1);\n    add(trips.length === 4, '対々和', 2);\n    add(trips.length === 3, '三暗刻', 2);\n    add([31,32,33].includes(head) && trips.filter(i => i >= 31).length === 2, '小三元', 2);\n    add(indices.every(isOutside), '混老頭', 2);\n    const seqPairs = [...new Set(sequences)].reduce((n,i) => n + Math.floor(sequences.filter(t => t === i).length/2), 0);\n    add(seqPairs === 2, '二盃口', 3);\n    add(seqPairs === 1, '一盃口', 1);\n    add(sequences.some(i => i < 9 && sequences.includes(i+9) && sequences.includes(i+18)), '三色同順', 2);\n    add(trips.some(i => i < 9 && trips.includes(i+9) && trips.includes(i+18)), '三色同刻', 2);\n    add([0,9,18].some(i => [i,i+3,i+6].every(t => sequences.includes(t))), '一気通貫', 2);\n    const outside = sequences.length && isOutside(head) && trips.every(isOutside) && sequences.every(i => [0,6].includes(i%9));\n    add(outside && indices.some(i => i >= 27), '混全帯么九', 2);\n    add(outside && indices.every(i => i < 27), '純全帯么九', 3);\n    const headFu = head === 27 ? 4 : head >= 31 ? 2 : 0;\n    const tripFu = trips.reduce((n,i) => n + (isOutside(i) ? 8 : 4), 0);\n    function wait(waitFu) {\n      if (sequences.length === 4 && headFu === 0 && waitFu === 0) offer([...yaku,['平和',1]], 20, limits);\n      else offer(yaku, Math.ceil((22 + headFu + tripFu + waitFu)/10)*10, limits);\n    }\n    if (head === win) wait(2);\n    if (trips.includes(win)) wait(0);\n    for (const start of sequences) {\n      if (win < start || win > start+2) continue;\n      const closed = win === start+1 || (start%9 === 0 && win === start+2) || (start%9 === 6 && win === start);\n      wait(closed ? 2 : 0);\n    }\n  }\n  const remaining = counts.slice();\n  const melds = [];\n  function split(head) {\n    const tile = remaining.findIndex(Boolean);\n    if (tile < 0) { evaluate(head, melds); return; }\n    if (remaining[tile] >= 3) {\n      remaining[tile] -= 3;\n      melds.push({tile, sequence:false});\n      split(head);\n      melds.pop();\n      remaining[tile] += 3;\n    }\n    if (tile < 27 && tile%9 < 7 && remaining[tile+1] && remaining[tile+2]) {\n      remaining[tile]--; remaining[tile+1]--; remaining[tile+2]--;\n      melds.push({tile, sequence:true});\n      split(head);\n      melds.pop();\n      remaining[tile]++; remaining[tile+1]++; remaining[tile+2]++;\n    }\n  }\n  for (const head of indices.filter(i => counts[i] >= 2)) {\n    remaining[head] -= 2;\n    split(head);\n    remaining[head] += 2;\n  }\n  return best;\n}\n\nfunction checkWin(round) {\n  const counts = tally([...round.hand, round.draw]);\n  if (shanten(counts).best < 0) {\n    round.result = scoreHand(counts, round);\n    round.firstTenpai ||= round.turn;\n  }\n}\n\nconst lastAssistDraw = 18;\n\nfunction estimateDiscards(round) {\n  if (round.turn >= lastAssistDraw) return [];\n  const tiles = [...round.hand, round.draw];\n  const counts = tally(tiles);\n  const remaining = tally([...tiles, ...round.discards, round.dora]).map(n => 4 - n);\n  const start = round.turn + 1;\n  const shantenCache = new Map();\n  const valuesCache = new Map();\n  const scoreCache = new Map();\n  const empty = new Float64Array(lastAssistDraw + 2);\n\n  // The original's per-turn denominator shrinks even for branches which\n  // leave the hand intact. The identities of those missed draws are unknown.\n  const pool = turn => 123 - turn;\n\n  function distance(hand) {\n    const key = hand.join('');\n    if (!shantenCache.has(key)) shantenCache.set(key, shanten(hand).best);\n    return shantenCache.get(key);\n  }\n\n  function scores(hand, win) {\n    const key = hand.join('') + ':' + win;\n    if (scoreCache.has(key)) return scoreCache.get(key);\n    const uraHan = Array.from({length:34}, (_, tile) => hand[doraFromIndicator(tile)]);\n    const indicators = new Map(uraHan.map((han, tile) => [han, tile]));\n    const later = [];\n    const first = [];\n    for (const [han,ura] of indicators) {\n      const value = {draw:win, dora:round.dora, ura, riichi:2, originalAssist:true};\n      later[han] = scoreHand(hand, {...value, turn:4}).points;\n      first[han] = scoreHand(hand, {...value, turn:3}).points;\n    }\n    const entry = {uraHan, later, first};\n    scoreCache.set(key, entry);\n    return entry;\n  }\n\n  function tenpaiValues(hand, result, firstTurn) {\n    let winningCopies = 0;\n    let laterTotal = 0;\n    let firstTotal = 0;\n    for (let win = 0; win < 34; win++) {\n      const copies = remaining[win];\n      if (!copies) continue;\n      hand[win]++;\n      if (distance(hand) < 0) {\n        const value = scores(hand, win);\n        let later = 0;\n        let first = 0;\n        let unseen = 0;\n        // Exclude the winning copy. The original groups remaining indicators\n        // by han and converts the weighted average payout to whole points.\n        for (let tile = 0; tile < 34; tile++) {\n          const count = remaining[tile] - Number(tile === win);\n          const han = value.uraHan[tile];\n          later += count * value.later[han];\n          first += count * value.first[han];\n          unseen += count;\n        }\n        if (unseen > 0) {\n          laterTotal += copies * Math.trunc(later / unseen);\n          firstTotal += copies * Math.trunc(first / unseen);\n          winningCopies += copies;\n        }\n      }\n      hand[win]--;\n    }\n    let continued = 0;\n    for (let turn = lastAssistDraw; turn >= firstTurn; turn--) {\n      const total = pool(turn);\n      const future = (1 - winningCopies / total) * continued;\n      result[turn] = firstTotal / total + future;\n      continued = laterTotal / total + future;\n    }\n  }\n\n  function value(hand, current, firstTurn) {\n    if (firstTurn + current > lastAssistDraw) return empty;\n    const key = hand.join('') + ':' + remaining.join('');\n    const cached = valuesCache.get(key);\n    if (cached && cached.firstTurn <= firstTurn) return cached.result;\n    const result = new Float64Array(lastAssistDraw + 2);\n    if (current === 0) tenpaiValues(hand, result, firstTurn);\n    else {\n      const branches = [];\n      for (let draw = 0; draw < 34; draw++) {\n        const copies = remaining[draw];\n        if (!copies) continue;\n        hand[draw]++;\n        if (distance(hand) < current) {\n          remaining[draw]--;\n          const best = new Float64Array(lastAssistDraw + 2);\n          for (let tile = 0; tile < 34; tile++) {\n            if (!hand[tile] || tile === draw) continue;\n            hand[tile]--;\n            if (distance(hand) < current) {\n              const continuation = value(hand, current - 1, firstTurn + 1);\n              for (let turn = firstTurn + 1; turn <= lastAssistDraw; turn++) {\n                best[turn] = Math.max(best[turn], continuation[turn]);\n              }\n            }\n            hand[tile]++;\n          }\n          remaining[draw]++;\n          branches.push({copies, best});\n        }\n        hand[draw]--;\n      }\n      for (let turn = lastAssistDraw - current; turn >= firstTurn; turn--) {\n        const stay = result[turn + 1];\n        let change = 0;\n        let changeCopies = 0;\n        for (const {copies,best} of branches) {\n          if (best[turn + 1] > stay) {\n            change += copies * best[turn + 1] / pool(turn);\n            changeCopies += copies;\n          }\n        }\n        result[turn] = change + (1 - changeCopies / pool(turn)) * stay;\n      }\n    }\n    valuesCache.set(key, {firstTurn, result});\n    return result;\n  }\n\n  const current = distance(counts);\n  return [...new Set(tiles)].map(tile => {\n    counts[tile]--;\n    const shanten = distance(counts);\n    const points = shanten === current ? value(counts, shanten, start)[start] : 0;\n    counts[tile]++;\n    return {tile, points, shanten};\n  });\n}\n\nfunction assistSymbol(points, best) {\n  if (points === 0 || best === 0) return '';\n  return ['－','－','－','－','－','－','×','△','○','◎','★'][Math.floor(points / best * 10)];\n}\n\nself.onmessage = ({data}) => self.postMessage(estimateDiscards(data));";
 const tileImages = [
   "data:image/gif;base64,R0lGODlhHgAoAPcAAAAAAAAICAgAAAgICBAAABAQEBgAABgYGCEAACEhISkAACkICCkhKSkpKTEAADEYGDEpKTkAADkICDkQEDkhIUIAAEIIEEIpMUI5QkJCQkoAAEoxMUpKSlIAAFIQEFIYGFIhIVIpMVJSUloAAFoYGFohKVo5OVpCQlpSUlpaWmMAAGMICGMQEGMQGGMYGGMhIWMxMWNCQmNSUmNaY2sYGGsxMWtSUmtSWmtra3MAAHMhKXMpKXMxMXNCSnNKSnNSUnNjY3Nra3Nzc3sAAHsICHsQEHsYGHsYIXshIXshKXsxMXtKSntjY3tzc3t7e4QICIQhIYQxMYQ5OYRCQoRSUoRaWoRra4Rza4SEhISMjIwAAIwIEIwYGIxaWoxrY4x7e4yMjJQxMZRCQpRSUpRra5Rzc5R7e5SMjJSUlJwAAJwICJwYGJxKSpxjWpxjY5xra5yEhJyMjJyUlJycnKUAAKUpKaUxMaVCQqVaWqVra6WUjKWUlKWclKWcnKWlpa0AAK1jY617e62EhK2UjK2cnK2lnK2lpa2tra29tbWMjLWlpbWtrbW1tb05Ob1aWr1za72Ee72trb21rb29vcalnMa1rca1tca9tcbGvcbGxs4xMc6clM6tpc69tc7Gvc7Gxs7Oxta9tdbGvdbOxtbOztbWztbW1tbe1t69td7Gvd7Oxt7Wzt7e1t7e3udCOedra+fWzufe1ufn1ufn3u+UlO/n3u/v3u/v5+/v7+/35+/37+//9/fv5/f35/f37/f39/f/7/f/9/f////37///7///9////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////ywAAAAAHgAoAAAI/gCNCRxIsKDBg78OEfwlkCFDYw4bQpT4EBcjMAJt2ZqlcWNHjh41ggzJ8RCWjBtvpfR4C2RLjS9fbvRz0pjIjzdJ5nQ5iybKWSo5BrU1VCVRnbZ82gzJVOWtW72IERvWy6hMpSKdEu3lq1ixYbdWXepz5lAvXjmxpuxqjFgtTHKCcIBwYEAAAACaGPWoVmUfISggDMA7gEEGESlmQADQYJTVnjU91koBoEAGIX48zeJFzGuxWH5G9SLZF+ooVr46+xpttZdroiOxusyF1ijHWk1BAk0aWTJO2DB17+wrPPfOobwz6g7KnGvHmDzVFhfai88eYMh1Eg++lRUFApd8/uWUCVn5cWKSypxwEKjYyuXJl+52yWrCFCsdNgXryJJvb5cq+aIIAmwwkcMsv3iVS3blyacSdrcYE0wNU/hgRCSDkPGFY79JRxQhCCDwBSs+sAAFFDuMkQgNeRw1H3G5cBKGGkPsoIQSPLigAAKsBLNXbJGNpEswusSQBA8a2PEIDBXox51/P8F0SzAVjAGHB0uYQcEIofwyHkfbEaXLBDTsoMETd2iggijiAQelTbMNY8wHdbRBghuRbKDCKuIJ15J0KsXxwyknlLBEBSq8gIAWwRTz1JN92eILJgjYwAQReOjgiCAV5HBDHLMAM1yQt8iiBx8bOFADElW44AYctA5sIYUCJoDS5pswyVJFByN0wAUgXXjwxhUK7DBKGQJsEMtjshF1SyiQWCCFDCCoUIQLKqQxCiIKrGlbfDfdQkwpC4zwAR2vcEKFC2+A8cAQmgiFK3C3sCLGGqzEsosxuniBgAN0uALLLjg121EuRAaTi0a5GENJI7TsoktWM/0Xkkq4uQTMLrs81pFS8s5H8UgeCVdeK5lMovLKLLfs8soXOUHKHFg4YfPNOOesM8444BAQAAA7",
   "data:image/gif;base64,R0lGODlhHgAoAPcAAAAAAAgAAAgICBAAABAIEBAQEBAQGBgAABgQGBgYGCEAACEhISkAACkICCkpKTEAADEYGDExMTkAADkICDkQEDkhITkxOTk5OUIAAEIIEEIpMUJCQkoAAEoxMUpCQkpKSlIAAFIQEFIYGFIhIVIpMVJKSloAAFoYGFohKVo5OVpCQlpSUmMAAGMICGMQEGMQGGMYGGMhIWMxMWNCQmNSUmNjWmsYGGsxMWtSUmtSWmtjY2tra3MAAHMhKXMpKXMxMXNCSnNKSnNSUnNjY3Nra3sAAHsICHsQEHsYGHsYIXshIXshKXsxMXtKSntjY3tzc3t7c3t7e4QICIQhIYQxMYQ5OYRCQoRSUoRaWoRra4Rza4SEhISMjIwAAIwIEIwYGIxaWoxrY4x7e4yMjJQxMZRCQpRSUpRra5Rzc5R7e5SMjJSUjJSUlJwAAJwICJwYGJxKSpxjWpxjY5xra5yEhJyMjJyclJycnKUAAKUpKaUxMaVCQqVaWqVra6WUjKWUlKWclKWcnKWlnKWlpa0AAK1jY617e62EhK2UjK2cnK2lpa2tpa2tra29tbWMjLWlpbWtpbW1rbW1tb05Ob1aWr1za72Ee72trb21rb21tb29tb29vcalnMa1rca1tca9tca9vcbGxs4xMc6clM6tpc69tc7Gvc7Oxta9tdbGvdbOxtbWztbW1tbe1t69td7Gvd7Oxt7Wzt7e1t7e3udCOedra+fWzufe1ufn1ufn3u+UlO/n3u/v3u/v5+/v7+/35+/37+//9/fv5/f35/f37/f39/f/7/f/9/f////37///7///9////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////ywAAAAAHgAoAAAI/gCZCRxIsKDBg8UYESwmkCFDZg4bQpT40JekMQJ58cqlcWNHjh81gvS4kdGWjBt7pfTYaxgxZslUrgTZK9egk8xEfmypTNkuTU8EDZNJE+RNlLlUGiWyIQEAAARW7SRpE6dOjTVrLPiwQ80iTEqVXj2acyavXrtk7UpGLNnQqxxr8iJ7laRKmWd5vRW7ke7Mu3qVLRuoDO0yoir9nh3Wc9kyYbI+BSJSwgGBp2OShaSbNNaiRWp0bFhQAIAAAwsuXHAKwA4xjbvmWuX1K1OCAqlXRLETCZSqW71uqbGw4MlbjnRj99IUadWutsrYDvslbNgwU6GAf1Tcq7qwvB3D/i/WmdjqyJBniR0PKbcqUrnweRED9MeYyl18O/oFyb+lrAoDfPIaVSm5V1ZSIqmkDCZoqPCAIcuwhJVH+13ViywUWJEFCKMckxdH/Mn2Xl69EPOIAnA4wUMuxTg2zIciVdiLfb0wc8wNVgSBxCWInCHGKXghuJ9KiSiggBiyBOHCFFP4YIYjNvQxlYHkdUKGG0X4wAQTP8DAgAKyHCNMWDHOJhcxxwAzwxI/cKBHJTJg0GF4/HEWXi/BYABHHRlckUYFJqBSDFzljagSMBTA4AMHUuzBAQupvBYfcrPF9YsyzIiQRxwnxJGJBizE8lqIfVWqUh1CtKICCk1gwEIM3gp0ccxhMGrkl0rEmHKAEEMYwYcSlByCAQ851JGLMTtRmRQufgDSwQM3KIEFDHLQ8YAXVTCQwikDynUrLliAYAIIXxQCRghzaMGAD6qgEUAH2lFo3lm9oGJJBlXQgAILR8DAQhuqNMIApEHKqMwqDZggAh61kHIFDHOMAUERovQnYlnwyVLGG7LcEgwzv4ShwAN40GJLMJvN29EvaRrzi0bAMMPJJLoEA8xZdVZqF0nK2RwMUVgZGJdZ8J3H0kh3nDRLKJs07fTTUEft9EVRrJJ0FFhnrfXWXGu9ww4BAQA7",
@@ -845,7 +762,7 @@ function renderAssist() {
     caption.textContent = `現在${shantenLabel(bestShanten)} · ${limit === '0' ? 'テンパイ時' : limit + '向聴以下'}に印が出ます`;
     return;
   }
-  caption.textContent = 'アシストの推定得点を計算中…';
+  caption.textContent = 'アシストの期待得点を計算中…';
   const input = { hand:round.hand, draw:round.draw, discards:round.discards, dora:round.dora, turn:round.turn };
 
   function show(results) {
@@ -858,9 +775,9 @@ function renderAssist() {
       const mark = button.children[1];
       mark.className = 'assist-mark ' + (symbol === '★' ? 'best' : symbol === '◎' ? 'near' : 'low');
       mark.textContent = symbol;
-      button.setAttribute('aria-label', `${tileName(tile)}${index === 13 ? '、ツモ牌' : ''}、${symbol}、推定 ${Math.round(points)}点`);
+      if (symbol) button.setAttribute('aria-label', `${tileName(tile)}${index === 13 ? '、ツモ牌' : ''}、${symbol}、期待得点 ${Math.round(points)}点`);
     }
-    caption.textContent = best > 0 ? '★ 最良　◎ 最良の90%以上 · 推定期待得点' : '残りの巡目で和了を見込める打牌候補がありません';
+    caption.textContent = best > 0 ? '★ 最良　◎ 最良の90%以上 · 期待得点' : 'アシストの評価対象に和了を見込める候補がありません';
     if ($('analysis').open) renderAnalysis();
   }
 
@@ -976,7 +893,7 @@ function renderAnalysis() {
     const caption = document.createElement('strong');
     const estimate = assistResults?.get(option.tile);
     caption.textContent = `${shantenLabel(option.current)} · ${option.tiles.length}種 ${option.total}枚` +
-      (estimate ? ` · ${estimate.symbol} 推定 ${Math.round(estimate.points).toLocaleString('ja-JP')}点` : '');
+      (estimate?.symbol ? ` · ${estimate.symbol} 期待得点 ${Math.round(estimate.points).toLocaleString('ja-JP')}点` : '');
     const waits = document.createElement('div');
     waits.className = 'waits';
     waits.textContent = option.tiles.map(({tile,left}) => `${tileName(tile)}×${left}`).join('　');

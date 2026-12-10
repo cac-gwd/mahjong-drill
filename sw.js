@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'mahjong-drill:' + scope + ':';
-const current = prefix + '777d8d06912d65e5';
+const current = prefix + '7ae2a6851cd3886d';
 const root = new URL('./', scope).href;
 const index = new URL('index.html', scope).href;
 const resources = ['manifest.webmanifest', 'icon-192.png', 'icon-512.png']
