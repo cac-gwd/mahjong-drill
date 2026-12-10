@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>牌効率ドリル</title>
+<meta name="theme-color" content="#17372c">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+:root{color-scheme:dark;--ink:#edf3ed;--dim:#abc0b5;--line:#365b4b;--gold:#ffca76;--felt:#142f28;--paper:#f8f2df}
+*{box-sizing:border-box}
+body{margin:0;background:#101e19;color:var(--ink);font:16px/1.55 system-ui,"Yu Gothic",sans-serif}
+button,select{font:inherit;color:inherit;touch-action:manipulation}
+button,select{border:1px solid var(--line);border-radius:9px;background:#223f34;padding:.55rem .85rem;min-height:44px}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+main{max-width:850px;margin:auto;padding:clamp(12px,4vw,32px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 18px}
+h1{margin:0;font-size:clamp(23px,5.7vw,35px);letter-spacing:.08em;line-height:1.25}
+h2{font-size:1.1rem;margin:0}
+small,.muted{color:var(--dim)}
+.controls,.indicators,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.controls{margin-bottom:12px}
+.controls label{font-size:.875rem}
+.actions{margin-top:12px}
+.primary{background:var(--gold);color:#2a2116;border-color:var(--gold);font-weight:750}
+.board{background:radial-gradient(ellipse at 50% 12%,#254b3d,var(--felt) 66%);border:1px solid var(--line);border-radius:17px;padding:clamp(12px,3.25vw,25px);box-shadow:0 14px 32px #0004}
+.indicators{justify-content:space-between;align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.indicators strong{font-size:1.4rem;font-variant-numeric:tabular-nums}
+.dora{display:flex;gap:7px;align-items:center}
+.dora-label{font-size:.875rem;color:var(--dim)}
+.river{display:grid;grid-template-columns:repeat(6,32px);grid-auto-rows:37px;gap:4px;min-height:119px;align-content:start;margin:.55rem 0 12px}
+.zone{font-size:.875rem;color:var(--dim);margin:.7rem 0 0}
+.hand{--hand-tile-height:clamp(49px,9vw,67px);display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;align-items:end;margin-top:7px}
+.tile{display:flex;align-items:center;justify-content:center;min-width:0;padding:2px;background:transparent;border:0;border-radius:4px;width:100%;height:clamp(49px,9vw,67px);user-select:none}
+.tile img{display:block;aspect-ratio:3/4;width:min(100%,46px);height:auto;max-height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none}
+.tile.small{height:37px;width:32px;display:inline-flex;vertical-align:middle}
+.tile.small img{width:27px}
+.tile.drawn,.tile.call{outline:2px solid var(--gold);outline-offset:-2px}
+.tile.selected{transform:translateY(-4px);background:#8b6839;outline:2px solid var(--gold)}
+button.tile:hover:not(:disabled){background:#ffffff18}
+.tile:disabled{opacity:1}
+.hand.with-assist .tile{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:24px var(--hand-tile-height);gap:4px;justify-items:center;height:auto}
+.hand.with-assist .tile img{grid-area:2/1;width:min(100%,46px)}
+.assist-mark{display:none}
+.with-assist .assist-mark{display:grid;grid-area:1/1;place-items:center;width:min(100%,26px);height:22px;background:#173029;color:#fff;border:1px solid #b1ccbd;border-radius:5px;font:750 .91rem/1 system-ui,sans-serif;text-align:center;pointer-events:none}
+.with-assist .assist-mark:empty{visibility:hidden}
+.assist-mark.best{background:var(--gold);border-color:var(--gold);color:#302313}
+.assist-mark.near{background:#ceecd9;color:#173029;border-color:#ceecd9}
+.assist-mark.low{background:#354f45;color:#e0eee7}
+.assist-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.assist-controls label{font-size:.875rem}
+.assist-caption{font-size:.82rem;margin:7px 0 0;color:var(--dim)}
+.status{min-height:24px;margin:.8rem 0 0;color:#ffe0a5;font-size:.94rem}
+.result{margin-top:12px;padding:12px;border:1px solid #927347;border-radius:9px;color:#ffe0a5}
+.result strong{font-size:1.2rem}
+.card{margin-top:16px;border:1px solid var(--line);border-radius:13px;background:#172e26;padding:13px 15px}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+.note{font-size:.86rem;margin:.55rem 0;color:var(--dim)}
+.options{list-style:none;margin:0;padding:0}
+.option{display:grid;grid-template-columns:42px minmax(0,1fr);gap:9px;padding:8px 0;border-top:1px solid var(--line);align-items:start}
+.option button{font-weight:700;min-height:44px;padding:.2rem;display:grid;place-items:center}
+.option button img{display:block;width:27px;height:36px;image-rendering:pixelated}
+.option .waits{margin-top:3px;font-size:.82rem;line-height:1.45;color:var(--dim);word-spacing:.12em}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stat{padding:8px;background:#203b30;border-radius:7px;min-width:0;font-size:.82rem;color:var(--dim)}
+.stat strong{display:block;color:var(--ink);font-size:1.07rem;overflow-wrap:anywhere}
+.trend{display:flex;gap:3px;align-items:end;height:60px;border-bottom:1px solid var(--line);margin:8px 0 3px}
+.trend span{flex:1;min-width:3px;background:#c9ad72;border-radius:2px 2px 0 0}
+.axis{display:flex;justify-content:space-between;color:var(--dim);font-size:.8rem}
+.offline-status{font-size:.85rem;color:var(--dim);margin:.25rem 0 1rem}
+[hidden]{display:none!important}
+@media(max-width:640px){
+ .hand{--hand-tile-height:58px;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px 5px}
+ .tile{height:58px}
+}
+@media(prefers-reduced-motion:no-preference){.tile{transition:transform .12s,background .12s}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>牌効率ドリル</h1><button id="show-stats" type="button" aria-controls="stats">成績</button></header>
+<p class="offline-status" id="offline-status" role="status">オフライン利用を準備しています…</p>
+<div class="controls">
+  <label for="mode">練習モード</label>
+  <select id="mode"><option value="normal">通常</option><option value="chinitsu">清一色</option><option value="honitsu">混一色</option><option value="kokushi">国士無双</option></select>
+  <button id="new" type="button">新しい局</button>
+  <div class="assist-controls">
+    <label for="assist">アシスト表示</label>
+    <select id="assist" aria-describedby="assist-status">
+      <option value="off">オフ</option><option value="0">テンパイ時</option>
+      <option value="1">1向聴以下</option><option value="2" selected>2向聴以下</option>
+      <option value="3">3向聴以下</option>
+    </select>
+  </div>
+</div>
+<section class="board" aria-label="麻雀卓">
+  <div class="indicators">
+    <div><strong id="turn"></strong><small> / 18巡</small><div class="muted">東場・親 <span id="riichi-indicator"></span></div></div>
+    <div class="dora" id="dora"></div>
+  </div>
+  <p class="zone">捨て牌</p><div class="river" id="river"></div>
+  <p class="zone">手牌 <span class="muted">（金枠はツモ牌）</span></p><div class="hand" id="hand"></div>
+  <p id="assist-status" class="assist-caption" role="status" hidden></p>
+  <p class="status" role="status" id="status"></p>
+  <div id="result" class="result" hidden></div>
+  <div class="actions">
+    <button type="button" class="primary" id="discard">打牌</button>
+    <button type="button" id="riichi">リーチ</button>
+    <button type="button" id="advance" hidden>次のツモ</button>
+    <button type="button" id="fast" hidden>局末まで進む</button>
+    <button type="button" class="primary" id="next" hidden>次の局</button>
+  </div>
+</section>
+<details class="card" id="analysis">
+  <summary>何を切る？ · 向聴数と受け入れ</summary>
+  <p id="shanten" class="note"></p>
+  <p class="note">向聴数が下がる牌を集計します。枚数は手牌・捨て牌・表ドラ表示牌を除いた残り枚数です。</p>
+  <p class="note">アシストは残りのツモをシミュレーションした推定得点です。★は最良、◎は最良の90%以上、○は80%以上、△は70%以上、×は60%以上、－は60%未満です。</p>
+  <ul class="options" id="options"></ul>
+</details>
+<section class="card" id="stats" hidden aria-labelledby="stats-title">
+  <h2 id="stats-title"></h2>
+  <div id="stats-values" class="stats"></div>
+  <div id="stats-trend"></div>
+  <p id="storage-note" class="note"></p>
+</section>
+<details class="card">
+  <summary>練習ルール</summary>
+  <p class="note">東場・親の門前練習です。牌を選んで「打牌」を押すか、同じ牌をもう一度タップします。テンパイする打牌を選ぶとリーチでき、以降はツモ切りです。和了は自動判定します。</p>
+  <p class="note">清一色と混一色は指定の牌種から11枚、国士無双は異なる么九牌から9枚を配牌に含めます。以降は通常の牌山からツモります。成績はモードごとに集計します。</p>
+  <p class="note">赤牌・リーチ棒・海底役なし。一発・裏ドラあり。得点は親ツモの3人分の合計です。役満の待ちによる倍付けはありません。</p>
+  <!-- TILE_CREDIT -->
+</details>
+</main>
+<script>
+const modeNames = { normal: '通常', chinitsu: '清一色', honitsu: '混一色', kokushi: '国士無双' };
+const honors = ['東','南','西','北','白','發','中'];
+const orphans = [0,8,9,17,18,26,27,28,29,30,31,32,33];
+const isTerminal = tile => tile < 27 && [0,8].includes(tile % 9);
+const isOutside = tile => tile >= 27 || isTerminal(tile);
+const tileName = tile => tile < 27 ? (tile % 9 + 1) + ['萬','筒','索'][Math.floor(tile / 9)] : honors[tile - 27];
+const tally = tiles => {
+  const counts = Array(34).fill(0);
+  for (const tile of tiles) counts[tile]++;
+  return counts;
+};
+const suits = [new Map(), new Map()];
+
+// Enumerate (melds, incomplete groups, pairs) for one suit. Each field uses 4 bits.
+function suitShapes(tiles, honor = false) {
+  const cache = suits[Number(honor)];
+  const key = tiles.reduceRight((sum, count) => sum * 5 + count, 0);
+  if (cache.has(key)) return cache.get(key);
+  const first = tiles.findIndex(Boolean);
+  if (first < 0) return [0];
+  const shapes = new Set();
+  function take(indices, value) {
+    for (const i of indices) tiles[i]--;
+    for (const shape of suitShapes(tiles, honor)) shapes.add(shape + value);
+    for (const i of indices) tiles[i]++;
+  }
+  take([first], 0);
+  if (tiles[first] >= 2) take([first, first], 256);
+  if (tiles[first] >= 3) take([first, first, first], 1);
+  if (!honor) {
+    if (tiles[first + 1]) take([first, first + 1], 16);
+    if (tiles[first + 2]) take([first, first + 2], 16);
+    if (tiles[first + 1] && tiles[first + 2]) take([first, first + 1, first + 2], 1);
+  }
+  const result = Array.from(shapes);
+  if (cache.size > 25000) cache.clear();
+  cache.set(key, result);
+  return result;
+}
+
+function shanten(counts) {
+  const a = suitShapes(counts.slice(0, 9));
+  const b = suitShapes(counts.slice(9, 18));
+  const c = suitShapes(counts.slice(18, 27));
+  const d = suitShapes(counts.slice(27), true);
+  let regular = 8;
+  for (const x of a) for (const y of b) for (const z of c) for (const w of d) {
+    const total = x + y + z + w;
+    const melds = total & 15;
+    const pairs = total >> 8;
+    const head = Number(pairs > 0);
+    const blocks = ((total >> 4) & 15) + pairs - head;
+    regular = Math.min(regular, 8 - 2 * melds - Math.min(blocks, 4 - melds) - head);
+  }
+  const seven = 6 - counts.filter(n => n >= 2).length + Math.max(0, 7 - counts.filter(Boolean).length);
+  const thirteen = 13 - orphans.filter(tile => counts[tile]).length - Number(orphans.some(tile => counts[tile] > 1));
+  return { regular, seven, thirteen, best: Math.min(regular, seven, thirteen) };
+}
+
+function improvingTiles(counts, seen) {
+  const current = shanten(counts).best;
+  const tiles = [];
+  for (let tile = 0; tile < 34; tile++) {
+    const left = 4 - seen[tile];
+    if (left <= 0) continue;
+    counts[tile]++;
+    if (shanten(counts).best < current) tiles.push({ tile, left });
+    counts[tile]--;
+  }
+  return { current, tiles, total: tiles.reduce((sum, tile) => sum + tile.left, 0) };
+}
+
+function discardOptions(round) {
+  const tiles = [...round.hand, round.draw];
+  const counts = tally(tiles);
+  const seen = tally([...tiles, ...round.discards, round.dora]);
+  return [...new Set(tiles)].map(tile => {
+    counts[tile]--;
+    const option = { tile, ...improvingTiles(counts, seen) };
+    counts[tile]++;
+    return option;
+  }).sort((a,b) => a.current - b.current || b.total - a.total || a.tile - b.tile);
+}
+
+function shuffle(tiles) {
+  for (let i = tiles.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+  }
+  return tiles;
+}
+
+function newRound(mode) {
+  const wall = shuffle(Array.from({length: 136}, (_, i) => i % 34));
+  const suit = Math.floor(Math.random() * 3);
+  const inSuit = tile => tile < 27 && Math.floor(tile / 9) === suit;
+  const hand = [];
+  if (mode === 'kokushi') {
+    for (const tile of shuffle([...orphans]).slice(0, 9)) hand.push(...wall.splice(wall.indexOf(tile), 1));
+  }
+  if (mode === 'chinitsu' || mode === 'honitsu') {
+    const eligible = mode === 'chinitsu' ? inSuit : tile => inSuit(tile) || tile >= 27;
+    while (hand.length < 11) hand.push(...wall.splice(wall.findIndex(eligible), 1));
+  }
+  hand.push(...wall.splice(0, 13 - hand.length));
+  hand.sort((a,b) => a-b);
+  const dora = wall.pop();
+  const ura = wall.pop();
+  return { mode, hand, dora, ura, wall: wall.slice(0,18), draw: wall[0], turn: 1, discards: [],
+    riichi: 0, firstTenpai: shanten(tally(hand)).best === 0 ? 1 : 0, progression: [], result: null };
+}
+
+function discard(round, index, declareRiichi = false) {
+  const tiles = [...round.hand, round.draw];
+  if (round.result || index < 0 || index > 13 || (round.riichi && index !== 13)) return false;
+  const [tile] = tiles.splice(index, 1);
+  const current = shanten(tally(tiles)).best;
+  if (declareRiichi && (round.riichi || current !== 0 || round.turn >= 18)) return false;
+  round.hand = tiles.sort((a,b) => a-b);
+  round.progression.push(current);
+  round.discards.push(tile);
+  if (declareRiichi) round.riichi = round.turn;
+  if (current === 0 && !round.firstTenpai) round.firstTenpai = round.turn;
+  if (round.turn === 18) {
+    round.draw = null;
+    round.result = { kind: 'draw', current };
+  } else {
+    round.draw = round.wall[round.turn++];
+    checkWin(round);
+  }
+  return true;
+}
+
+function scoreHand(counts, round) {
+  const win = round.draw;
+  const indices = counts.flatMap((n,i) => n ? [i] : []);
+  const suitsInHand = new Set(indices.filter(i => i < 27).map(i => Math.floor(i/9)));
+  const common = [['門前清自摸和', 1]];
+  if (round.riichi) {
+    common.push(round.riichi === 1 ? ['ダブルリーチ', 2] : ['リーチ', 1]);
+    if (round.turn === round.riichi + 1) common.push(['一発', 1]);
+  }
+  if (indices.every(i => !isOutside(i))) common.push(['断么九', 1]);
+  if (suitsInHand.size === 1) common.push(indices.some(i => i >= 27) ? ['混一色', 3] : ['清一色', 6]);
+  function nextDora(i) {
+    if (i < 27) return Math.floor(i/9)*9 + (i+1)%9;
+    if (i < 31) return 27 + (i-26)%4;
+    return 31 + (i-30)%3;
+  }
+  const dora = counts[nextDora(round.dora)];
+  const ura = round.riichi ? counts[nextDora(round.ura)] : 0;
+  if (dora) common.push(['ドラ', dora]);
+  if (ura) common.push(['裏ドラ', ura]);
+  let best = null;
+  function offer(yaku, fu, limits = []) {
+    if (round.turn === 1) limits = [...limits, '天和'];
+    const han = yaku.reduce((n, [,value]) => n + value, 0);
+    let cap = '';
+    let base = fu * 2 ** (han + 2);
+    if (limits.length || han >= 13) {
+      cap = limits.length > 1 ? `${limits.length}倍役満` : '役満';
+      base = 8000 * (limits.length || 1);
+    } else if (han >= 11) { cap = '三倍満'; base = 6000; }
+    else if (han >= 8) { cap = '倍満'; base = 4000; }
+    else if (han >= 6) { cap = '跳満'; base = 3000; }
+    else if (han >= 5 || base >= 2000) { cap = '満貫'; base = 2000; }
+    const payment = Math.ceil(base * 2 / 100) * 100;
+    const result = { kind: 'win', points: payment * 3, payment, han, fu, cap, yaku, limits };
+    if (!best || result.points > best.points || (result.points === best.points && han > best.han)) best = result;
+  }
+
+  const globalLimits = [];
+  if (indices.every(i => i >= 27)) globalLimits.push('字一色');
+  if (indices.every(isTerminal)) globalLimits.push('清老頭');
+  if (indices.every(i => [19,20,21,23,25,32].includes(i))) globalLimits.push('緑一色');
+  if (suitsInHand.size === 1 && indices.every(i => i < 27)) {
+    const suitStart = Math.floor(indices[0] / 9) * 9;
+    if ([3,1,1,1,1,1,1,1,3].every((n,i) => counts[suitStart+i] >= n)) globalLimits.push('九蓮宝燈');
+  }
+  if (orphans.every(i => counts[i])) offer([], 0, ['国士無双']);
+  if (indices.length === 7 && indices.every(i => counts[i] === 2)) {
+    const outside = indices.every(isOutside) ? [['混老頭', 2]] : [];
+    offer([...common, ['七対子', 2], ...outside], 25, globalLimits);
+  }
+  function evaluate(head, melds) {
+    const sequences = melds.filter(m => m.sequence).map(m => m.tile);
+    const trips = melds.filter(m => !m.sequence).map(m => m.tile);
+    const yaku = [...common];
+    const limits = [...globalLimits];
+    const add = (when, name, han) => { if (when) yaku.push([name,han]); };
+    if (trips.length === 4) limits.push('四暗刻');
+    if ([31,32,33].every(i => trips.includes(i))) limits.push('大三元');
+    const windTrips = trips.filter(i => i >= 27 && i <= 30).length;
+    if (windTrips === 4) limits.push('大四喜');
+    if (windTrips === 3 && head >= 27 && head <= 30) limits.push('小四喜');
+    add(trips.includes(27), 'ダブ東', 2);
+    for (const i of [31,32,33]) add(trips.includes(i), honors[i-27], 1);
+    add(trips.length === 4, '対々和', 2);
+    add(trips.length === 3, '三暗刻', 2);
+    add([31,32,33].includes(head) && trips.filter(i => i >= 31).length === 2, '小三元', 2);
+    add(indices.every(isOutside), '混老頭', 2);
+    const seqPairs = [...new Set(sequences)].reduce((n,i) => n + Math.floor(sequences.filter(t => t === i).length/2), 0);
+    add(seqPairs === 2, '二盃口', 3);
+    add(seqPairs === 1, '一盃口', 1);
+    add(sequences.some(i => i < 9 && sequences.includes(i+9) && sequences.includes(i+18)), '三色同順', 2);
+    add(trips.some(i => i < 9 && trips.includes(i+9) && trips.includes(i+18)), '三色同刻', 2);
+    add([0,9,18].some(i => [i,i+3,i+6].every(t => sequences.includes(t))), '一気通貫', 2);
+    const outside = sequences.length && isOutside(head) && trips.every(isOutside) && sequences.every(i => [0,6].includes(i%9));
+    add(outside && indices.some(i => i >= 27), '混全帯么九', 2);
+    add(outside && indices.every(i => i < 27), '純全帯么九', 3);
+    const headFu = head === 27 ? 4 : head >= 31 ? 2 : 0;
+    const tripFu = trips.reduce((n,i) => n + (isOutside(i) ? 8 : 4), 0);
+    function wait(waitFu) {
+      if (sequences.length === 4 && headFu === 0 && waitFu === 0) offer([...yaku,['平和',1]], 20, limits);
+      else offer(yaku, Math.ceil((22 + headFu + tripFu + waitFu)/10)*10, limits);
+    }
+    if (head === win) wait(2);
+    if (trips.includes(win)) wait(0);
+    for (const start of sequences) {
+      if (win < start || win > start+2) continue;
+      const closed = win === start+1 || (start%9 === 0 && win === start+2) || (start%9 === 6 && win === start);
+      wait(closed ? 2 : 0);
+    }
+  }
+  const remaining = counts.slice();
+  const melds = [];
+  function split(head) {
+    const tile = remaining.findIndex(Boolean);
+    if (tile < 0) { evaluate(head, melds); return; }
+    if (remaining[tile] >= 3) {
+      remaining[tile] -= 3;
+      melds.push({tile, sequence:false});
+      split(head);
+      melds.pop();
+      remaining[tile] += 3;
+    }
+    if (tile < 27 && tile%9 < 7 && remaining[tile+1] && remaining[tile+2]) {
+      remaining[tile]--; remaining[tile+1]--; remaining[tile+2]--;
+      melds.push({tile, sequence:true});
+      split(head);
+      melds.pop();
+      remaining[tile]++; remaining[tile+1]++; remaining[tile+2]++;
+    }
+  }
+  for (const head of indices.filter(i => counts[i] >= 2)) {
+    remaining[head] -= 2;
+    split(head);
+    remaining[head] += 2;
+  }
+  return best;
+}
+
+function checkWin(round) {
+  const counts = tally([...round.hand, round.draw]);
+  if (shanten(counts).best < 0) {
+    round.result = scoreHand(counts, round);
+    round.firstTenpai ||= round.turn;
+  }
+}
+
+// Use the same possible draws for every discard. Removing a tile from the hand
+// puts it in the river, so it stays excluded from the unseen tiles.
+function estimateDiscards(round, rules = 192) {
+  const tiles = [...round.hand, round.draw];
+  const counts = tally(tiles);
+  const seen = tally([...tiles, ...round.discards, round.dora]);
+  const unseen = seen.flatMap((n, tile) => Array(4 - n).fill(tile));
+  const draws = 18 - round.turn;
+  if (!draws) return [];
+  const seed = [...tiles, ...round.discards, round.dora]
+    .reduce((hash, tile) => Math.imul(hash ^ (tile + 1), 16777619), 2166136261);
+  let state = seed >>> 0;
+  function random(max) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return Math.floor(state / 4294967296 * max);
+  }
+  const samples = Array.from({length:rules}, () => {
+    const bag = unseen.slice();
+    for (let i = 0; i <= draws; i++) {
+      const j = i + random(bag.length - i);
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    return bag.slice(0, draws + 1);
+  });
+  const continuationCache = new Map();
+  const shapeCache = new Map();
+  function distance(counts) {
+    const key = counts.join('');
+    if (!shapeCache.has(key)) shapeCache.set(key, shanten(counts).best);
+    return shapeCache.get(key);
+  }
+  function chooseDiscard(hand, next) {
+    const complete = hand.slice();
+    complete[next]++;
+    const key = complete.join('');
+    if (continuationCache.has(key)) return continuationCache.get(key);
+    // Keep useful adjacent tiles and pairs on future decisions when the
+    // shanten count is tied. The simulated player cannot see future draws.
+    let chosen;
+    let least = Infinity;
+    for (let tile = 0; tile < 34; tile++) {
+      if (!complete[tile]) continue;
+      const same = complete[tile];
+      let nearby = 0;
+      if (tile < 27) {
+        const rank = tile % 9;
+        if (rank > 0) nearby += 2 * complete[tile-1];
+        if (rank > 1) nearby += complete[tile-2];
+        if (rank < 8) nearby += 2 * complete[tile+1];
+        if (rank < 7) nearby += complete[tile+2];
+      }
+      complete[tile]--;
+      const nextDistance = distance(complete);
+      const cost = 1000 * nextDistance + 4 * nearby + (same > 1 ? 12 : 0);
+      if (cost < least) {
+        least = cost;
+        chosen = { tile, nextDistance };
+      }
+      complete[tile]++;
+    }
+    continuationCache.set(key, chosen);
+    return chosen;
+  }
+
+  return [...new Set(tiles)].map(tile => {
+    counts[tile]--;
+    const initial = distance(counts);
+    const totals = [0,0];
+    for (const sample of samples) {
+      const hand = counts.slice();
+      let current = initial;
+      for (let i = 0; i < draws; i++) {
+        const next = sample[i];
+        const turn = round.turn + i + 1;
+        if (current === 0) {
+          hand[next]++;
+          if (distance(hand) < 0) {
+            const params = { draw:next, turn, dora:round.dora, ura:sample[draws], riichi:0 };
+            if (initial === 0) {
+              totals[0] += scoreHand(hand,params).points;
+              params.riichi = round.turn;
+              totals[1] += scoreHand(hand,params).points;
+            } else {
+              params.riichi = turn - 1;
+              totals[1] += scoreHand(hand,params).points;
+            }
+            break;
+          }
+          hand[next]--;
+          continue;
+        }
+        hand[next]++;
+        const afterDraw = distance(hand);
+        hand[next]--;
+        if (afterDraw >= current) continue;
+        const decision = chooseDiscard(hand, next);
+        hand[next]++;
+        hand[decision.tile]--;
+        current = decision.nextDistance;
+      }
+    }
+    counts[tile]++;
+    return {tile, points:Math.max(...totals)/rules, shanten:initial};
+  });
+}
+
+function assistSymbol(points, best) {
+  if (best <= 0) return '－';
+  if (points === best) return '★';
+  if (points >= best * .9) return '◎';
+  if (points >= best * .8) return '○';
+  if (points >= best * .7) return '△';
+  if (points >= best * .6) return '×';
+  return '－';
+}
+
+const workerSource = "const modeNames = { normal: '通常', chinitsu: '清一色', honitsu: '混一色', kokushi: '国士無双' };\nconst honors = ['東','南','西','北','白','發','中'];\nconst orphans = [0,8,9,17,18,26,27,28,29,30,31,32,33];\nconst isTerminal = tile => tile < 27 && [0,8].includes(tile % 9);\nconst isOutside = tile => tile >= 27 || isTerminal(tile);\nconst tileName = tile => tile < 27 ? (tile % 9 + 1) + ['萬','筒','索'][Math.floor(tile / 9)] : honors[tile - 27];\nconst tally = tiles => {\n  const counts = Array(34).fill(0);\n  for (const tile of tiles) counts[tile]++;\n  return counts;\n};\nconst suits = [new Map(), new Map()];\n\n// Enumerate (melds, incomplete groups, pairs) for one suit. Each field uses 4 bits.\nfunction suitShapes(tiles, honor = false) {\n  const cache = suits[Number(honor)];\n  const key = tiles.reduceRight((sum, count) => sum * 5 + count, 0);\n  if (cache.has(key)) return cache.get(key);\n  const first = tiles.findIndex(Boolean);\n  if (first < 0) return [0];\n  const shapes = new Set();\n  function take(indices, value) {\n    for (const i of indices) tiles[i]--;\n    for (const shape of suitShapes(tiles, honor)) shapes.add(shape + value);\n    for (const i of indices) tiles[i]++;\n  }\n  take([first], 0);\n  if (tiles[first] >= 2) take([first, first], 256);\n  if (tiles[first] >= 3) take([first, first, first], 1);\n  if (!honor) {\n    if (tiles[first + 1]) take([first, first + 1], 16);\n    if (tiles[first + 2]) take([first, first + 2], 16);\n    if (tiles[first + 1] && tiles[first + 2]) take([first, first + 1, first + 2], 1);\n  }\n  const result = Array.from(shapes);\n  if (cache.size > 25000) cache.clear();\n  cache.set(key, result);\n  return result;\n}\n\nfunction shanten(counts) {\n  const a = suitShapes(counts.slice(0, 9));\n  const b = suitShapes(counts.slice(9, 18));\n  const c = suitShapes(counts.slice(18, 27));\n  const d = suitShapes(counts.slice(27), true);\n  let regular = 8;\n  for (const x of a) for (const y of b) for (const z of c) for (const w of d) {\n    const total = x + y + z + w;\n    const melds = total & 15;\n    const pairs = total >> 8;\n    const head = Number(pairs > 0);\n    const blocks = ((total >> 4) & 15) + pairs - head;\n    regular = Math.min(regular, 8 - 2 * melds - Math.min(blocks, 4 - melds) - head);\n  }\n  const seven = 6 - counts.filter(n => n >= 2).length + Math.max(0, 7 - counts.filter(Boolean).length);\n  const thirteen = 13 - orphans.filter(tile => counts[tile]).length - Number(orphans.some(tile => counts[tile] > 1));\n  return { regular, seven, thirteen, best: Math.min(regular, seven, thirteen) };\n}\n\nfunction improvingTiles(counts, seen) {\n  const current = shanten(counts).best;\n  const tiles = [];\n  for (let tile = 0; tile < 34; tile++) {\n    const left = 4 - seen[tile];\n    if (left <= 0) continue;\n    counts[tile]++;\n    if (shanten(counts).best < current) tiles.push({ tile, left });\n    counts[tile]--;\n  }\n  return { current, tiles, total: tiles.reduce((sum, tile) => sum + tile.left, 0) };\n}\n\nfunction discardOptions(round) {\n  const tiles = [...round.hand, round.draw];\n  const counts = tally(tiles);\n  const seen = tally([...tiles, ...round.discards, round.dora]);\n  return [...new Set(tiles)].map(tile => {\n    counts[tile]--;\n    const option = { tile, ...improvingTiles(counts, seen) };\n    counts[tile]++;\n    return option;\n  }).sort((a,b) => a.current - b.current || b.total - a.total || a.tile - b.tile);\n}\n\nfunction shuffle(tiles) {\n  for (let i = tiles.length - 1; i > 0; i--) {\n    const j = Math.floor(Math.random() * (i + 1));\n    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];\n  }\n  return tiles;\n}\n\nfunction newRound(mode) {\n  const wall = shuffle(Array.from({length: 136}, (_, i) => i % 34));\n  const suit = Math.floor(Math.random() * 3);\n  const inSuit = tile => tile < 27 && Math.floor(tile / 9) === suit;\n  const hand = [];\n  if (mode === 'kokushi') {\n    for (const tile of shuffle([...orphans]).slice(0, 9)) hand.push(...wall.splice(wall.indexOf(tile), 1));\n  }\n  if (mode === 'chinitsu' || mode === 'honitsu') {\n    const eligible = mode === 'chinitsu' ? inSuit : tile => inSuit(tile) || tile >= 27;\n    while (hand.length < 11) hand.push(...wall.splice(wall.findIndex(eligible), 1));\n  }\n  hand.push(...wall.splice(0, 13 - hand.length));\n  hand.sort((a,b) => a-b);\n  const dora = wall.pop();\n  const ura = wall.pop();\n  return { mode, hand, dora, ura, wall: wall.slice(0,18), draw: wall[0], turn: 1, discards: [],\n    riichi: 0, firstTenpai: shanten(tally(hand)).best === 0 ? 1 : 0, progression: [], result: null };\n}\n\nfunction discard(round, index, declareRiichi = false) {\n  const tiles = [...round.hand, round.draw];\n  if (round.result || index < 0 || index > 13 || (round.riichi && index !== 13)) return false;\n  const [tile] = tiles.splice(index, 1);\n  const current = shanten(tally(tiles)).best;\n  if (declareRiichi && (round.riichi || current !== 0 || round.turn >= 18)) return false;\n  round.hand = tiles.sort((a,b) => a-b);\n  round.progression.push(current);\n  round.discards.push(tile);\n  if (declareRiichi) round.riichi = round.turn;\n  if (current === 0 && !round.firstTenpai) round.firstTenpai = round.turn;\n  if (round.turn === 18) {\n    round.draw = null;\n    round.result = { kind: 'draw', current };\n  } else {\n    round.draw = round.wall[round.turn++];\n    checkWin(round);\n  }\n  return true;\n}\n\nfunction scoreHand(counts, round) {\n  const win = round.draw;\n  const indices = counts.flatMap((n,i) => n ? [i] : []);\n  const suitsInHand = new Set(indices.filter(i => i < 27).map(i => Math.floor(i/9)));\n  const common = [['門前清自摸和', 1]];\n  if (round.riichi) {\n    common.push(round.riichi === 1 ? ['ダブルリーチ', 2] : ['リーチ', 1]);\n    if (round.turn === round.riichi + 1) common.push(['一発', 1]);\n  }\n  if (indices.every(i => !isOutside(i))) common.push(['断么九', 1]);\n  if (suitsInHand.size === 1) common.push(indices.some(i => i >= 27) ? ['混一色', 3] : ['清一色', 6]);\n  function nextDora(i) {\n    if (i < 27) return Math.floor(i/9)*9 + (i+1)%9;\n    if (i < 31) return 27 + (i-26)%4;\n    return 31 + (i-30)%3;\n  }\n  const dora = counts[nextDora(round.dora)];\n  const ura = round.riichi ? counts[nextDora(round.ura)] : 0;\n  if (dora) common.push(['ドラ', dora]);\n  if (ura) common.push(['裏ドラ', ura]);\n  let best = null;\n  function offer(yaku, fu, limits = []) {\n    if (round.turn === 1) limits = [...limits, '天和'];\n    const han = yaku.reduce((n, [,value]) => n + value, 0);\n    let cap = '';\n    let base = fu * 2 ** (han + 2);\n    if (limits.length || han >= 13) {\n      cap = limits.length > 1 ? `${limits.length}倍役満` : '役満';\n      base = 8000 * (limits.length || 1);\n    } else if (han >= 11) { cap = '三倍満'; base = 6000; }\n    else if (han >= 8) { cap = '倍満'; base = 4000; }\n    else if (han >= 6) { cap = '跳満'; base = 3000; }\n    else if (han >= 5 || base >= 2000) { cap = '満貫'; base = 2000; }\n    const payment = Math.ceil(base * 2 / 100) * 100;\n    const result = { kind: 'win', points: payment * 3, payment, han, fu, cap, yaku, limits };\n    if (!best || result.points > best.points || (result.points === best.points && han > best.han)) best = result;\n  }\n\n  const globalLimits = [];\n  if (indices.every(i => i >= 27)) globalLimits.push('字一色');\n  if (indices.every(isTerminal)) globalLimits.push('清老頭');\n  if (indices.every(i => [19,20,21,23,25,32].includes(i))) globalLimits.push('緑一色');\n  if (suitsInHand.size === 1 && indices.every(i => i < 27)) {\n    const suitStart = Math.floor(indices[0] / 9) * 9;\n    if ([3,1,1,1,1,1,1,1,3].every((n,i) => counts[suitStart+i] >= n)) globalLimits.push('九蓮宝燈');\n  }\n  if (orphans.every(i => counts[i])) offer([], 0, ['国士無双']);\n  if (indices.length === 7 && indices.every(i => counts[i] === 2)) {\n    const outside = indices.every(isOutside) ? [['混老頭', 2]] : [];\n    offer([...common, ['七対子', 2], ...outside], 25, globalLimits);\n  }\n  function evaluate(head, melds) {\n    const sequences = melds.filter(m => m.sequence).map(m => m.tile);\n    const trips = melds.filter(m => !m.sequence).map(m => m.tile);\n    const yaku = [...common];\n    const limits = [...globalLimits];\n    const add = (when, name, han) => { if (when) yaku.push([name,han]); };\n    if (trips.length === 4) limits.push('四暗刻');\n    if ([31,32,33].every(i => trips.includes(i))) limits.push('大三元');\n    const windTrips = trips.filter(i => i >= 27 && i <= 30).length;\n    if (windTrips === 4) limits.push('大四喜');\n    if (windTrips === 3 && head >= 27 && head <= 30) limits.push('小四喜');\n    add(trips.includes(27), 'ダブ東', 2);\n    for (const i of [31,32,33]) add(trips.includes(i), honors[i-27], 1);\n    add(trips.length === 4, '対々和', 2);\n    add(trips.length === 3, '三暗刻', 2);\n    add([31,32,33].includes(head) && trips.filter(i => i >= 31).length === 2, '小三元', 2);\n    add(indices.every(isOutside), '混老頭', 2);\n    const seqPairs = [...new Set(sequences)].reduce((n,i) => n + Math.floor(sequences.filter(t => t === i).length/2), 0);\n    add(seqPairs === 2, '二盃口', 3);\n    add(seqPairs === 1, '一盃口', 1);\n    add(sequences.some(i => i < 9 && sequences.includes(i+9) && sequences.includes(i+18)), '三色同順', 2);\n    add(trips.some(i => i < 9 && trips.includes(i+9) && trips.includes(i+18)), '三色同刻', 2);\n    add([0,9,18].some(i => [i,i+3,i+6].every(t => sequences.includes(t))), '一気通貫', 2);\n    const outside = sequences.length && isOutside(head) && trips.every(isOutside) && sequences.every(i => [0,6].includes(i%9));\n    add(outside && indices.some(i => i >= 27), '混全帯么九', 2);\n    add(outside && indices.every(i => i < 27), '純全帯么九', 3);\n    const headFu = head === 27 ? 4 : head >= 31 ? 2 : 0;\n    const tripFu = trips.reduce((n,i) => n + (isOutside(i) ? 8 : 4), 0);\n    function wait(waitFu) {\n      if (sequences.length === 4 && headFu === 0 && waitFu === 0) offer([...yaku,['平和',1]], 20, limits);\n      else offer(yaku, Math.ceil((22 + headFu + tripFu + waitFu)/10)*10, limits);\n    }\n    if (head === win) wait(2);\n    if (trips.includes(win)) wait(0);\n    for (const start of sequences) {\n      if (win < start || win > start+2) continue;\n      const closed = win === start+1 || (start%9 === 0 && win === start+2) || (start%9 === 6 && win === start);\n      wait(closed ? 2 : 0);\n    }\n  }\n  const remaining = counts.slice();\n  const melds = [];\n  function split(head) {\n    const tile = remaining.findIndex(Boolean);\n    if (tile < 0) { evaluate(head, melds); return; }\n    if (remaining[tile] >= 3) {\n      remaining[tile] -= 3;\n      melds.push({tile, sequence:false});\n      split(head);\n      melds.pop();\n      remaining[tile] += 3;\n    }\n    if (tile < 27 && tile%9 < 7 && remaining[tile+1] && remaining[tile+2]) {\n      remaining[tile]--; remaining[tile+1]--; remaining[tile+2]--;\n      melds.push({tile, sequence:true});\n      split(head);\n      melds.pop();\n      remaining[tile]++; remaining[tile+1]++; remaining[tile+2]++;\n    }\n  }\n  for (const head of indices.filter(i => counts[i] >= 2)) {\n    remaining[head] -= 2;\n    split(head);\n    remaining[head] += 2;\n  }\n  return best;\n}\n\nfunction checkWin(round) {\n  const counts = tally([...round.hand, round.draw]);\n  if (shanten(counts).best < 0) {\n    round.result = scoreHand(counts, round);\n    round.firstTenpai ||= round.turn;\n  }\n}\n\n// Use the same possible draws for every discard. Removing a tile from the hand\n// puts it in the river, so it stays excluded from the unseen tiles.\nfunction estimateDiscards(round, rules = 192) {\n  const tiles = [...round.hand, round.draw];\n  const counts = tally(tiles);\n  const seen = tally([...tiles, ...round.discards, round.dora]);\n  const unseen = seen.flatMap((n, tile) => Array(4 - n).fill(tile));\n  const draws = 18 - round.turn;\n  if (!draws) return [];\n  const seed = [...tiles, ...round.discards, round.dora]\n    .reduce((hash, tile) => Math.imul(hash ^ (tile + 1), 16777619), 2166136261);\n  let state = seed >>> 0;\n  function random(max) {\n    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;\n    return Math.floor(state / 4294967296 * max);\n  }\n  const samples = Array.from({length:rules}, () => {\n    const bag = unseen.slice();\n    for (let i = 0; i <= draws; i++) {\n      const j = i + random(bag.length - i);\n      [bag[i], bag[j]] = [bag[j], bag[i]];\n    }\n    return bag.slice(0, draws + 1);\n  });\n  const continuationCache = new Map();\n  const shapeCache = new Map();\n  function distance(counts) {\n    const key = counts.join('');\n    if (!shapeCache.has(key)) shapeCache.set(key, shanten(counts).best);\n    return shapeCache.get(key);\n  }\n  function chooseDiscard(hand, next) {\n    const complete = hand.slice();\n    complete[next]++;\n    const key = complete.join('');\n    if (continuationCache.has(key)) return continuationCache.get(key);\n    // Keep useful adjacent tiles and pairs on future decisions when the\n    // shanten count is tied. The simulated player cannot see future draws.\n    let chosen;\n    let least = Infinity;\n    for (let tile = 0; tile < 34; tile++) {\n      if (!complete[tile]) continue;\n      const same = complete[tile];\n      let nearby = 0;\n      if (tile < 27) {\n        const rank = tile % 9;\n        if (rank > 0) nearby += 2 * complete[tile-1];\n        if (rank > 1) nearby += complete[tile-2];\n        if (rank < 8) nearby += 2 * complete[tile+1];\n        if (rank < 7) nearby += complete[tile+2];\n      }\n      complete[tile]--;\n      const nextDistance = distance(complete);\n      const cost = 1000 * nextDistance + 4 * nearby + (same > 1 ? 12 : 0);\n      if (cost < least) {\n        least = cost;\n        chosen = { tile, nextDistance };\n      }\n      complete[tile]++;\n    }\n    continuationCache.set(key, chosen);\n    return chosen;\n  }\n\n  return [...new Set(tiles)].map(tile => {\n    counts[tile]--;\n    const initial = distance(counts);\n    const totals = [0,0];\n    for (const sample of samples) {\n      const hand = counts.slice();\n      let current = initial;\n      for (let i = 0; i < draws; i++) {\n        const next = sample[i];\n        const turn = round.turn + i + 1;\n        if (current === 0) {\n          hand[next]++;\n          if (distance(hand) < 0) {\n            const params = { draw:next, turn, dora:round.dora, ura:sample[draws], riichi:0 };\n            if (initial === 0) {\n              totals[0] += scoreHand(hand,params).points;\n              params.riichi = round.turn;\n              totals[1] += scoreHand(hand,params).points;\n            } else {\n              params.riichi = turn - 1;\n              totals[1] += scoreHand(hand,params).points;\n            }\n            break;\n          }\n          hand[next]--;\n          continue;\n        }\n        hand[next]++;\n        const afterDraw = distance(hand);\n        hand[next]--;\n        if (afterDraw >= current) continue;\n        const decision = chooseDiscard(hand, next);\n        hand[next]++;\n        hand[decision.tile]--;\n        current = decision.nextDistance;\n      }\n    }\n    counts[tile]++;\n    return {tile, points:Math.max(...totals)/rules, shanten:initial};\n  });\n}\n\nfunction assistSymbol(points, best) {\n  if (best <= 0) return '－';\n  if (points === best) return '★';\n  if (points >= best * .9) return '◎';\n  if (points >= best * .8) return '○';\n  if (points >= best * .7) return '△';\n  if (points >= best * .6) return '×';\n  return '－';\n}\n\nself.onmessage = ({data}) => self.postMessage(estimateDiscards(data));";
+const tileImages = [
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuS4gDwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuS6jDwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuS4iTwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuWbmzwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuS6lDwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuWFrTwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuS4gzwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuWFqzwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMTUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMTQiPuS5nTwvdGV4dD48dGV4dCB4PSIxNSIgeT0iMzAiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMTQiPuiQrDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjE5IiByPSI3IiBmaWxsPSJub25lIiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMTUiIGN5PSIxOSIgcj0iMi41MiIgZmlsbD0iI2E1M2EzMiIvPjwvc3ZnPg==",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjkiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjE1IiBjeT0iOSIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjE1IiBjeT0iMjkiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjE1IiBjeT0iMjkiIHI9IjEuMjYiIGZpbGw9IiMxZDVlNjgiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI3IiBjeT0iOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iNyIgY3k9IjkiIHI9IjEuMjYiIGZpbGw9IiMxZDVlNjgiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjE5IiByPSIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjE5IiByPSIxLjI2IiBmaWxsPSIjYTUzYTMyIi8+PGNpcmNsZSBjeD0iMjMiIGN5PSIyOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjMiIGN5PSIyOSIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjwvc3ZnPg==",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI4IiBjeT0iMTAiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjgiIGN5PSIxMCIgcj0iMS4yNiIgZmlsbD0iI2E1M2EzMiIvPjxjaXJjbGUgY3g9IjgiIGN5PSIyOCIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjI4IiByPSIxLjI2IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIxMCIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIxMCIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iMjgiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iMjgiIHI9IjEuMjYiIGZpbGw9IiNhNTNhMzIiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI4IiBjeT0iMTAiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjgiIGN5PSIxMCIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjgiIGN5PSIyOCIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjI4IiByPSIxLjI2IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIxMCIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIxMCIgcj0iMS4yNiIgZmlsbD0iI2E1M2EzMiIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iMjgiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iMjgiIHI9IjEuMjYiIGZpbGw9IiMxZDVlNjgiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjE5IiByPSIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFkNWU2OCIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjE5IiByPSIxLjI2IiBmaWxsPSIjMWQ1ZTY4Ii8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI4IiBjeT0iOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjkiIHI9IjEuMjYiIGZpbGw9IiMxZDVlNjgiLz48Y2lyY2xlIGN4PSI4IiBjeT0iMTkiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjgiIGN5PSIxOSIgcj0iMS4yNiIgZmlsbD0iI2E1M2EzMiIvPjxjaXJjbGUgY3g9IjgiIGN5PSIyOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjI5IiByPSIxLjI2IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSI5IiByPSIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFkNWU2OCIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjkiIHI9IjEuMjYiIGZpbGw9IiMxZDVlNjgiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjE5IiByPSIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjE5IiByPSIxLjI2IiBmaWxsPSIjYTUzYTMyIi8+PGNpcmNsZSBjeD0iMjIiIGN5PSIyOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIyOSIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjwvc3ZnPg==",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI4IiBjeT0iOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjkiIHI9IjEuMjYiIGZpbGw9IiNhNTNhMzIiLz48Y2lyY2xlIGN4PSI4IiBjeT0iMTkiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjgiIGN5PSIxOSIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjgiIGN5PSIyOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjI5IiByPSIxLjI2IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSI5IiByPSIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjkiIHI9IjEuMjYiIGZpbGw9IiNhNTNhMzIiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjE5IiByPSIzLjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFkNWU2OCIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjE5IiByPSIxLjI2IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIyOSIgcj0iMy41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIyOSIgcj0iMS4yNiIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjE1IiBjeT0iMTkiIHI9IjMuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjE1IiBjeT0iMTkiIHI9IjEuMjYiIGZpbGw9IiNhNTNhMzIiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI4IiBjeT0iNyIgcj0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjgiIGN5PSI3IiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjE1IiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjE1IiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjIzIiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjIzIiByPSIxLjA4IiBmaWxsPSIjYTUzYTMyIi8+PGNpcmNsZSBjeD0iOCIgY3k9IjMxIiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iOCIgY3k9IjMxIiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSI3IiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSI3IiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIxNSIgcj0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iMTUiIHI9IjEuMDgiIGZpbGw9IiNhNTNhMzIiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjIzIiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMjIiIGN5PSIyMyIgcj0iMS4wOCIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjIyIiBjeT0iMzEiIHI9IjMiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFkNWU2OCIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIyMiIgY3k9IjMxIiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48Y2lyY2xlIGN4PSI3IiBjeT0iOSIgcj0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjciIGN5PSI5IiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iNyIgY3k9IjE5IiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iNyIgY3k9IjE5IiByPSIxLjA4IiBmaWxsPSIjYTUzYTMyIi8+PGNpcmNsZSBjeD0iNyIgY3k9IjI5IiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iNyIgY3k9IjI5IiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMTUiIGN5PSI5IiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMTUiIGN5PSI5IiByPSIxLjA4IiBmaWxsPSIjMWQ1ZTY4Ii8+PGNpcmNsZSBjeD0iMTUiIGN5PSIxOSIgcj0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjE1IiBjeT0iMTkiIHI9IjEuMDgiIGZpbGw9IiNhNTNhMzIiLz48Y2lyY2xlIGN4PSIxNSIgY3k9IjI5IiByPSIzIiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS42Ii8+PGNpcmNsZSBjeD0iMTUiIGN5PSIyOSIgcj0iMS4wOCIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjIzIiBjeT0iOSIgcj0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjIzIiBjeT0iOSIgcj0iMS4wOCIgZmlsbD0iIzFkNWU2OCIvPjxjaXJjbGUgY3g9IjIzIiBjeT0iMTkiIHI9IjMiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjYiLz48Y2lyY2xlIGN4PSIyMyIgY3k9IjE5IiByPSIxLjA4IiBmaWxsPSIjYTUzYTMyIi8+PGNpcmNsZSBjeD0iMjMiIGN5PSIyOSIgcj0iMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ1ZTY4IiBzdHJva2Utd2lkdGg9IjEuNiIvPjxjaXJjbGUgY3g9IjIzIiBjeT0iMjkiIHI9IjEuMDgiIGZpbGw9IiMxZDVlNjgiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNMTUgMTZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNMTUgNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTE1IDI2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNNyA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTUgMTZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMyAyNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNOCA3djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOCAyNXY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIyIDd2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiAyNXY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNOCA3djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOCAyNXY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIyIDd2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiAyNXY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTE1IDE2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNOCA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOCAxNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTggMjZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjIgMTZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiAyNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNOCA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOCAxNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTggMjZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjIgMTZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiAyNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTE1IDE2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNOCA0djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOCAxMnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiNhNTNhMzIiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTggMjB2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik04IDI4djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjIgNHY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIyIDEydjZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjIgMjB2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMiAyOHY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cGF0aCBkPSJNNyA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNNyAxNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTcgMjZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSA2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iIzI4NzI1MSIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMTUgMTZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjYTUzYTMyIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xNSAyNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIzIDZ2Nm0tMiAtMmg0bS00IDJoNCIgc3Ryb2tlPSIjMjg3MjUxIiBzdHJva2Utd2lkdGg9IjEuNDUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMyAxNnY2bS0yIC0yaDRtLTQgMmg0IiBzdHJva2U9IiMyODcyNTEiIHN0cm9rZS13aWR0aD0iMS40NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIzIDI2djZtLTIgLTJoNG0tNCAyaDQiIHN0cm9rZT0iI2E1M2EzMiIgc3Ryb2tlLXdpZHRoPSIxLjQ1IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMjUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMjAiPuadsTwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMjUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMjAiPuWNlzwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMjUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMjAiPuilvzwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMjUiIGZpbGw9IiMyMjMyMmEiIGZvbnQtc2l6ZT0iMjAiPuWMlzwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48cmVjdCB4PSI3IiB5PSIxMCIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE3IiByeD0iMS41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxZDVlNjgiIHN0cm9rZS13aWR0aD0iMS44Ii8+PC9zdmc+",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMjUiIGZpbGw9IiMyODcyNTEiIGZvbnQtc2l6ZT0iMjAiPueZvDwvdGV4dD48L3N2Zz4=",
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMCA0MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtd2VpZ2h0PSI3MDAiPjxyZWN0IHg9IjEiIHk9IjEiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzOCIgcng9IjMiIGZpbGw9IiNkNWMwOTIiLz48cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iMjgiIGhlaWdodD0iMzUiIHJ4PSIzIiBmaWxsPSIjZmZmN2UzIiBzdHJva2U9IiNkZWQxYWQiLz48dGV4dCB4PSIxNSIgeT0iMjUiIGZpbGw9IiNhNTNhMzIiIGZvbnQtc2l6ZT0iMjAiPuS4rTwvdGV4dD48L3N2Zz4="
+];
+const $ = id => document.getElementById(id);
+const storageKey = 'haikouritsu-drill-v1';
+let saveAvailable = true;
+let session = { round: null, stats: {} };
+try {
+  const previous = JSON.parse(localStorage.getItem(storageKey));
+  if (previous?.round && previous?.stats) session = previous;
+} catch { saveAvailable = false; }
+let chosen = null;
+let options = null;
+let message = '';
+let assistWorker = null;
+let assistGeneration = 0;
+let assistResults = null;
+const blank = () => ({games:0,wins:0,tenpai:0,points:0,winTurns:0,tenpaiTurns:0,sums:Array(18).fill(0),counts:Array(18).fill(0)});
+const shantenLabel = n => n < 0 ? '和了' : n === 0 ? 'テンパイ' : n + '向聴';
+
+function save() {
+  try { localStorage.setItem(storageKey, JSON.stringify(session)); saveAvailable = true; }
+  catch { saveAvailable = false; }
+}
+
+function settle() {
+  const round = session.round;
+  if (!round.result || round.recorded) return;
+  const stats = session.stats[round.mode] ||= blank();
+  stats.games++;
+  if (round.firstTenpai) { stats.tenpai++; stats.tenpaiTurns += round.firstTenpai; }
+  if (round.result.kind === 'win') {
+    stats.wins++; stats.points += round.result.points; stats.winTurns += round.turn;
+  }
+  round.progression.forEach((n,i) => { stats.sums[i] += n; stats.counts[i]++; });
+  round.recorded = true;
+}
+
+function start(mode) {
+  session.round = newRound(mode);
+  checkWin(session.round);
+  message = '';
+  update();
+}
+
+function tileImage(tile) {
+  const img = document.createElement('img');
+  img.src = tileImages[tile];
+  img.width = 30;
+  img.height = 40;
+  img.alt = '';
+  img.draggable = false;
+  return img;
+}
+
+function tileElement(tile, {small=false, index=null, className=''} = {}) {
+  const el = document.createElement(index === null ? 'span' : 'button');
+  el.className = ['tile', small ? 'small' : '', className].join(' ');
+  if (index === null) el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', tileName(tile) + (index === 13 ? '、ツモ牌' : ''));
+  el.append(tileImage(tile));
+  if (index !== null) {
+    el.type = 'button';
+    el.disabled = Boolean(session.round.result || session.round.riichi);
+    el.dataset.index = index;
+    const mark = document.createElement('span');
+    mark.className = 'assist-mark';
+    mark.setAttribute('aria-hidden','true');
+    el.append(mark);
+    el.addEventListener('click', () => {
+      if (chosen === index) play();
+      else select(index);
+    });
+  }
+  return el;
+}
+
+function renderAssist() {
+  const id = ++assistGeneration;
+  const caption = $('assist-status');
+  const round = session.round;
+  const limit = session.assist ?? '2';
+  const buttons = Array.from($('hand').querySelectorAll('button'));
+  const tiles = [...round.hand, round.draw];
+  if (assistWorker) {
+    assistWorker.terminate();
+    assistWorker = null;
+  }
+  assistResults = null;
+  caption.hidden = true;
+  const active = limit !== 'off' && !round.result && !round.riichi && round.turn < 18;
+  $('hand').classList.toggle('with-assist', active);
+  for (const [index, button] of buttons.entries()) {
+    button.children[1].textContent = '';
+    button.children[1].className = 'assist-mark';
+    button.setAttribute('aria-label', tileName(tiles[index]) + (index === 13 ? '、ツモ牌' : ''));
+  }
+  if ($('analysis').open) renderAnalysis();
+  if (!active) return;
+  const bestShanten = shanten(tally(tiles)).best;
+  caption.hidden = false;
+  if (bestShanten > Number(limit)) {
+    caption.textContent = `現在${shantenLabel(bestShanten)} · ${limit === '0' ? 'テンパイ時' : limit + '向聴以下'}に印が出ます`;
+    return;
+  }
+  caption.textContent = 'アシストの推定得点を計算中…';
+  const input = { hand:round.hand, draw:round.draw, discards:round.discards, dora:round.dora, turn:round.turn };
+
+  function show(results) {
+    if (id !== assistGeneration) return;
+    const best = Math.max(0, ...results.map(result => result.points));
+    assistResults = new Map(results.map(result => [result.tile, { ...result, symbol:assistSymbol(result.points,best) }]));
+    for (const [index, button] of buttons.entries()) {
+      const tile = tiles[index];
+      const {symbol, points} = assistResults.get(tile);
+      const mark = button.children[1];
+      mark.className = 'assist-mark ' + (symbol === '★' ? 'best' : symbol === '◎' ? 'near' : 'low');
+      mark.textContent = symbol;
+      button.setAttribute('aria-label', `${tileName(tile)}${index === 13 ? '、ツモ牌' : ''}、${symbol}、推定 ${Math.round(points)}点`);
+    }
+    caption.textContent = best > 0 ? '★ 最良　◎ 最良の90%以上 · 推定期待得点' : '今回の試行では和了できた打牌候補がありません';
+    if ($('analysis').open) renderAnalysis();
+  }
+
+  function fallback() {
+    setTimeout(() => {
+      if (id !== assistGeneration) return;
+      try { show(estimateDiscards(input)); }
+      catch { caption.textContent = 'この局面の期待得点を計算できませんでした'; }
+    }, 0);
+  }
+
+  if (typeof Worker !== 'function') {
+    fallback();
+    return;
+  }
+  try {
+    const blob = new Blob([workerSource], {type:'text/javascript'});
+    const url = URL.createObjectURL(blob);
+    try { assistWorker = new Worker(url); }
+    finally { URL.revokeObjectURL(url); }
+    const worker = assistWorker;
+    worker.onmessage = event => {
+      worker.terminate();
+      if (assistWorker === worker) assistWorker = null;
+      show(event.data);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      if (assistWorker === worker) assistWorker = null;
+      if (id === assistGeneration) fallback();
+    };
+    worker.postMessage(input);
+  } catch { fallback(); }
+}
+
+function select(index) {
+  chosen = index;
+  for (const el of $('hand').querySelectorAll('button')) {
+    const selected = Number(el.dataset.index) === chosen;
+    el.classList.toggle('selected', selected);
+    el.setAttribute('aria-pressed', String(selected));
+  }
+  updateActions();
+}
+
+function updateActions() {
+  const round = session.round;
+  const active = !round.result;
+  const manual = active && !round.riichi;
+  const tiles = [...round.hand, round.draw];
+  const selectedTile = tiles[chosen];
+  let canRiichi = false;
+  if (manual && chosen !== null && round.turn < 18) {
+    const counts = tally(tiles);
+    counts[selectedTile]--;
+    canRiichi = shanten(counts).best === 0;
+  }
+  $('discard').hidden = !manual;
+  $('discard').disabled = chosen === null;
+  $('riichi').hidden = !manual;
+  $('riichi').disabled = !canRiichi;
+  $('advance').hidden = !active || !round.riichi;
+  $('fast').hidden = $('advance').hidden;
+  $('next').hidden = active;
+  $('status').textContent = round.result ? '' : manual
+    ? (chosen === null ? message || '捨てる牌を選んでください' : `${tileName(selectedTile)}を選択中${canRiichi ? ' · リーチ可' : ''}`)
+    : 'リーチ中 · ツモ切りで進行します';
+}
+
+function showResult() {
+  const round = session.round;
+  const result = round.result;
+  $('result').hidden = !result;
+  if (!result) return;
+  if (result.kind === 'draw') { $('result').innerHTML = `<strong>流局 · ${shantenLabel(result.current)}</strong>`; return; }
+  const yaku = result.limits.length ? result.limits.join('・') : result.yaku.map(([name,han]) => `${name} ${han}翻`).join('・');
+  const score = result.cap || `${result.fu}符 ${result.han}翻`;
+  $('result').innerHTML = `<strong>ツモ和了 · ${result.points.toLocaleString('ja-JP')}点</strong><br>${score} · ${result.payment.toLocaleString('ja-JP')}点オール<br>${yaku}`;
+}
+
+function renderAnalysis() {
+  if (!$('analysis').open) return;
+  const round = session.round;
+  const value = shanten(tally(round.hand));
+  $('shanten').textContent = `ツモ前の手牌 · 通常形 ${shantenLabel(value.regular)}／七対子 ${shantenLabel(value.seven)}／国士無双 ${shantenLabel(value.thirteen)}`;
+  if (round.result || round.riichi) {
+    $('options').replaceChildren();
+    return;
+  }
+  options ||= discardOptions(round);
+  $('options').replaceChildren(...options.map(option => {
+    const li = document.createElement('li');
+    li.className = 'option';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(tileImage(option.tile));
+    button.setAttribute('aria-label', tileName(option.tile) + 'を打牌候補に選択');
+    button.addEventListener('click', () => {
+      const index = [...round.hand,round.draw].indexOf(option.tile);
+      select(index);
+      $('hand').querySelector(`[data-index="${index}"]`).focus();
+    });
+    const info = document.createElement('div');
+    const caption = document.createElement('strong');
+    const estimate = assistResults?.get(option.tile);
+    caption.textContent = `${shantenLabel(option.current)} · ${option.tiles.length}種 ${option.total}枚` +
+      (estimate ? ` · ${estimate.symbol} 推定 ${Math.round(estimate.points).toLocaleString('ja-JP')}点` : '');
+    const waits = document.createElement('div');
+    waits.className = 'waits';
+    waits.textContent = option.tiles.map(({tile,left}) => `${tileName(tile)}×${left}`).join('　');
+    info.append(caption, waits);
+    li.append(button, info);
+    return li;
+  }));
+}
+
+function renderStats() {
+  const mode = session.round.mode;
+  const s = session.stats[mode] || blank();
+  const ratio = n => s.games ? (n / s.games * 100).toFixed(1) + '%' : '—';
+  const average = (n,d) => d ? (n/d).toFixed(1) + '巡' : '—';
+  const values = [
+    ['完了局数', s.games + '局'], ['和了率',ratio(s.wins)], ['テンパイ到達率',ratio(s.tenpai)],
+    ['平均和了点',s.wins ? Math.round(s.points/s.wins).toLocaleString('ja-JP') + '点' : '—'],
+    ['平均和了巡',average(s.winTurns,s.wins)], ['平均テンパイ巡',average(s.tenpaiTurns,s.tenpai)]
+  ];
+  $('stats-title').textContent = modeNames[mode] + 'の成績';
+  $('stats-values').innerHTML = values.map(([label,value]) => `<div class="stat">${label}<strong>${value}</strong></div>`).join('');
+  const trend = $('stats-trend');
+  trend.replaceChildren();
+  if (s.counts.some(Boolean)) {
+    const label = document.createElement('p');
+    label.className = 'note';
+    label.textContent = '各巡の打牌後の平均向聴数';
+    const chart = document.createElement('div');
+    chart.className = 'trend';
+    const averages = s.counts.map((n,i) => n ? (s.sums[i]/n).toFixed(2) : '記録なし');
+    chart.setAttribute('role','img');
+    chart.setAttribute('aria-label',averages.map((n,i) => `${i+1}巡 ${n}`).join('、'));
+    averages.forEach((n,i) => {
+      const bar = document.createElement('span');
+      bar.title = `${i+1}巡 · ${n}`;
+      bar.style.height = s.counts[i] ? `${Math.max(2,100 * Number(n)/8)}%` : '0';
+      chart.append(bar);
+    });
+    const axis = document.createElement('div');
+    axis.className = 'axis';
+    axis.innerHTML = '<span>1巡</span><span>18巡</span>';
+    trend.append(label, chart, axis);
+  }
+  $('storage-note').textContent = saveAvailable ? 'このブラウザに途中の局と成績を保存します。' : 'この環境では保存できません。画面を閉じると成績が消えます。';
+}
+
+function update() {
+  const r = session.round;
+  chosen = null;
+  options = null;
+  settle();
+  save();
+  $('mode').value = r.mode;
+  $('assist').value = session.assist ?? '2';
+  $('turn').textContent = r.turn;
+  $('riichi-indicator').textContent = r.riichi ? '・リーチ' : '';
+  const label = document.createElement('span');
+  label.className = 'dora-label';
+  label.textContent = 'ドラ表示';
+  $('dora').replaceChildren(label, tileElement(r.dora,{small:true}));
+  if (r.riichi && r.result?.kind === 'win') {
+    const ura = label.cloneNode();
+    ura.textContent = '裏';
+    $('dora').append(ura, tileElement(r.ura,{small:true}));
+  }
+  $('river').replaceChildren(...r.discards.map((tile,i) => tileElement(tile,{small:true,className:i+1 === r.riichi ? 'call' : ''})));
+  const tiles = r.draw === null ? r.hand : [...r.hand, r.draw];
+  $('hand').replaceChildren(...tiles.map((tile,index) => tileElement(tile,{index,className:index === 13 ? 'drawn' : ''})));
+  updateActions();
+  showResult();
+  renderAssist();
+  renderStats();
+}
+
+function play(declareRiichi = false) {
+  if (chosen === null) return;
+  const round = session.round;
+  const tile = [...round.hand,round.draw][chosen];
+  if (discard(round, chosen, declareRiichi)) {
+    message = `${tileName(tile)}を打牌しました · 次の牌を選んでください`;
+    update();
+  }
+}
+
+function advance(untilEnd = false) {
+  const round = session.round;
+  if (!round.riichi || round.result) return;
+  do { discard(round,13); } while (untilEnd && !round.result);
+  update();
+}
+
+function requestStart(mode) {
+  const round = session.round;
+  if (!round.result && round.discards.length && !confirm('この局を中断して新しい局を始めますか？')) {
+    $('mode').value = round.mode;
+    return;
+  }
+  start(mode);
+}
+
+$('mode').addEventListener('change', event => requestStart(event.target.value));
+$('assist').addEventListener('change', event => {
+  session.assist = event.target.value;
+  save();
+  renderAssist();
+});
+$('new').addEventListener('click', () => requestStart(session.round.mode));
+$('next').addEventListener('click', () => start(session.round.mode));
+$('discard').addEventListener('click', () => play());
+$('riichi').addEventListener('click', () => play(true));
+$('advance').addEventListener('click', () => advance());
+$('fast').addEventListener('click', () => advance(true));
+$('analysis').addEventListener('toggle', renderAnalysis);
+$('show-stats').addEventListener('click', () => {
+  $('stats').hidden = !$('stats').hidden;
+  $('show-stats').setAttribute('aria-expanded', String(!$('stats').hidden));
+  if (!$('stats').hidden) $('stats').scrollIntoView({block:'nearest'});
+});
+$('show-stats').setAttribute('aria-expanded', 'false');
+if (session.round) update();
+else start('normal');
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  const offlineStatus = $('offline-status');
+  const offlineReady = () => {
+    offlineStatus.textContent = 'オフラインで使えます';
+  };
+  navigator.serviceWorker.register('./sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(offlineReady)
+    .catch(() => {
+      offlineStatus.textContent = 'オフラインの準備ができませんでした。オンラインでページを開き直してください。';
+    });
+} else {
+  $('offline-status').textContent = 'このブラウザではオフライン保存を利用できません';
+}
+
+</script>
+</body>
+</html>
